@@ -1085,7 +1085,7 @@ function setButtons(cfg) {
   h.disabled = !cfg.hint;
 }
 let toastT = 0;
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2000); }
+function toast(msg, ms) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms || 2000); }
 function nudge() { svg.classList.remove("nudge"); void svg.getBoundingClientRect(); svg.classList.add("nudge"); }
 function renderStrips() {
   if (RV) {
@@ -1202,6 +1202,23 @@ function destsFrom(src) {
   rec(G.board, src, rem0, []);
   return map;
 }
+// Why can't a checker reach point p? Explains moves that are physically open
+// but illegal because they would waste a die (must use both / the larger die).
+function blockedReason(p, onlyFrom) {
+  if (!G || G.phase !== "moving" || p == null || p < 0 || p > 24) return null;
+  const rem = remainingDice(), uniq = [...new Set(rem)];
+  for (let f = 25; f >= 1; f--) {
+    if (onlyFrom != null && f !== onlyFrom) continue;
+    for (const d of uniq) {
+      if (Math.max(0, f - d) !== p || !BG.canMove(G.board, f, d) || stepAllowed(G.board, f, d, G.steps.length, rem)) continue;
+      if (G.forcedDie && d !== G.forcedDie) return `Only one die can be played, so it must be the ${G.forcedDie}`;
+      const r2 = rem.slice(); r2.splice(r2.indexOf(d), 1);
+      const left = r2.length === 1 ? `your ${r2[0]}` : "dice";
+      return `That leaves ${left} unplayable. You must use ${rem.length === 2 ? "both dice" : "as many dice as you can"}.`;
+    }
+  }
+  return null;
+}
 const canAct = () => !RV && G && G.phase === "moving" && G.turn === 0 && !busy;
 function select(src) { sel = src; dests = src == null ? new Map() : destsFrom(src); render(); }
 async function doHumanSteps(steps, instant) {
@@ -1244,8 +1261,8 @@ function onTap(p) {
   if (!canAct()) return;
   if (sel != null && dests.has(p)) return doHumanSteps(dests.get(p));
   const srcs = legalSources();
+  if (sel != null && !srcs.includes(p)) { const why = blockedReason(p, sel); select(null); if (why) { toast(why, 3500); nudge(); } return; }
   if (srcs.includes(p)) { select(sel === p ? null : p); return; }
-  if (sel != null) { select(null); return; }
   // a destination that exactly one checker can reach
   const cands = [];
   srcs.forEach(src => { const m = destsFrom(src); if (m.has(p)) cands.push(m.get(p)); });
@@ -1253,6 +1270,8 @@ function onTap(p) {
   if (cands.length === 1) return doHumanSteps(cands[0]);
   if (singles.length === 1 && new Set(cands.map(c => c[0][0])).size === 1) return doHumanSteps(singles[0]);
   if (cands.length) { toast("More than one checker can go there — tap one first"); return; }
+  const why = blockedReason(p);
+  if (why) { toast(why, 3500); nudge(); return; }
   const mine = p >= 1 && p <= 24 && G.board[p] > 0;
   if (mine || p === 25) { toast(G.board[25] > 0 ? "Enter from the bar first" : "That checker can't move"); nudge(); }
 }
@@ -1282,7 +1301,9 @@ function endDrag(e, cancel) {
     L.F.innerHTML = ""; hideTop = null; hoverDest = null;
     const q = svgPt(e), over = locAt(q.x, q.y);
     if (!cancel && canAct() && dests.has(over)) return doHumanSteps(dests.get(over), true);
+    const why = !cancel && canAct() && over !== d.p ? blockedReason(over, d.p) : null;
     render();
+    if (why) toast(why, 3500);
   } else if (!cancel && d.p != null) onTap(d.p);
 }
 svg.addEventListener("pointerup", e => endDrag(e, false));
