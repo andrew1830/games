@@ -6,7 +6,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 // Realism pass with free CC0 assets from Poly Haven (polyhaven.com):
 //   sky      kloofendal_48d_partly_cloudy_puresky (tonemapped, 2k)
 //   ground   asphalt_02, asphalt_04, leafy_grass  (packed luminance detail + normal)
-//   walls    painted_plaster_wall                (luminance detail)
+//   walls    painted_plaster_wall, exterior_wall_cladding_03, white_stucco_02, white_plaster_02
+//   floors   30 cm tile grid made here, with terrazzo_tiles grain
 //   models   SchoolChair_01, outdoor_table_chair_set_01 (512px WebP, meshopt)
 // Everything loads after the scene is on screen; if any file fails, the
 // hand-built look simply stays.
@@ -51,23 +52,36 @@ function patchGround(mat, detail, strength) {
   mat.needsUpdate = true;
 }
 
-// plaster grain projected in world space (no UVs needed), picked by the face direction
-function patchWall(mat, detail, strength) {
+// Grain and relief projected in world space (no UVs needed). Each face gets a tangent frame
+// from its normal: walls run the texture horizontally with "up" as up, floors and roofs lie flat.
+function patchSurface(mat, { detail, normal = null, scale = 2.4, strength = 0.3, bump = 0.6, key }) {
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.wallDetail = { value: detail };
-    shader.uniforms.wallStrength = { value: strength };
+    Object.assign(shader.uniforms, {
+      sDetail: { value: detail }, sNormal: { value: normal }, sScale: { value: scale },
+      sStrength: { value: strength }, sBump: { value: normal ? bump : 0 },
+    });
     worldVaryings(shader);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D wallDetail; uniform float wallStrength;')
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D sDetail; uniform sampler2D sNormal; uniform float sScale, sStrength, sBump;
+        vec3 sN, sT, sB; vec2 sUV;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
-          vec3 an = abs(vWNorm);
-          vec2 uv = (an.x > an.y && an.x > an.z) ? vWPos.zy : (an.z > an.y ? vWPos.xy : vWPos.xz);
-          float d = texture2D(wallDetail, uv / 2.4).r * 2.0;
-          diffuseColor.rgb *= mix(1.0, d, wallStrength);
+          sN = normalize(vWNorm);
+          vec3 up = abs(sN.y) > 0.7 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
+          sT = normalize(cross(up, sN)); sB = cross(sN, sT);
+          sUV = vec2(dot(vWPos, sT), dot(vWPos, sB)) / sScale;
+          float d = texture2D(sDetail, sUV).r * 2.0;
+          diffuseColor.rgb *= mix(1.0, d, sStrength);
+        }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (sBump > 0.0) {
+          vec3 tn = texture2D(sNormal, sUV).xyz * 2.0 - 1.0;
+          vec3 wn = normalize(sT * tn.x * sBump + sB * tn.y * sBump + sN * tn.z);
+          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         }`);
   };
-  mat.customProgramCacheKey = () => 'wall-detail-' + strength;
+  mat.customProgramCacheKey = () => 'surface-' + key;
   mat.needsUpdate = true;
 }
 
@@ -104,18 +118,24 @@ export async function upgradeScene(viewer) {
     done.push('ground');
   });
 
-  // --- walls, curbs and roofs
-  const walls = load('wall_detail.jpg').then((t) => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = THREE.NoColorSpace;
-    const M = campus.materials;
-    for (const k of ['grey', 'charcoal', 'roof', 'blue', 'teal']) if (M[k]) patchWall(M[k], t, 0.3);
-    if (M.white) patchWall(M.white, t, 0.2);
-    if (M.concrete) patchWall(M.concrete, t, 0.22);
-    if (M.wall) patchWall(M.wall, t, 0.08);                 // interior drywall: barely there
-    // indoor surfaces shouldn't pick up the blue sky
-    for (const k of ['wall', 'floor', 'ceiling', 'ceilTile', 'tile', 'desk', 'board', 'leaf', 'chair', 'wood', 'gymFloor']) if (M[k]) M[k].envMapIntensity = 0;
-    done.push('walls');
-  });
+  // --- building skins: exterior cladding, stucco bands, painted interior plaster, terrazzo floors
+  const tex = (f, srgb = false) => load(f).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; });
+  const walls = Promise.all(['wall_detail', 'clad_d', 'clad_n', 'stucco_d', 'stucco_n', 'plaster_d', 'plaster_n', 'vct_d', 'vct_n'].map((f) => tex(f + '.jpg')))
+    .then(([wd, cd, cn, sd, sn, pd, pn, td, tn]) => {
+      const M = campus.materials;
+      if (M.white) patchSurface(M.white, { detail: cd, normal: cn, scale: 3.0, strength: 0.32, bump: 0.9, key: 'clad' });
+      for (const k of ['grey', 'charcoal', 'blue', 'teal']) if (M[k]) patchSurface(M[k], { detail: sd, normal: sn, scale: 2.2, strength: 0.28, bump: 0.6, key: 'stucco' });
+      if (M.concrete) patchSurface(M.concrete, { detail: sd, normal: sn, scale: 1.8, strength: 0.25, bump: 0.5, key: 'concrete' });
+      if (M.roof) patchSurface(M.roof, { detail: wd, scale: 3.5, strength: 0.3, key: 'roof' });
+      if (M.wall) patchSurface(M.wall, { detail: pd, normal: pn, scale: 2.0, strength: 0.1, bump: 0.35, key: 'plaster' });
+      if (M.floor) {
+        patchSurface(M.floor, { detail: td, normal: tn, scale: 2.44, strength: 0.55, bump: 0.8, key: 'vct' });   // 30 cm school floor tiles
+        M.floor.roughness = 0.28; M.floor.envMapIntensity = 0.12; // a little polish
+      }
+      // indoor surfaces shouldn't pick up the blue sky
+      for (const k of ['wall', 'ceiling', 'ceilTile', 'tile', 'desk', 'board', 'leaf', 'chair', 'wood', 'gymFloor']) if (M[k]) M[k].envMapIntensity = 0;
+      done.push('walls');
+    });
 
   // --- furniture models
   const gl = new GLTFLoader(); gl.setMeshoptDecoder(MeshoptDecoder);

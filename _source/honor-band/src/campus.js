@@ -461,9 +461,37 @@ export function buildCampus(scene, renderer) {
       box(st.x1, i * rise, Math.min(za, zb), st.x2, (i + 1) * rise, Math.max(za, zb), M.concrete, { parent: groups.aShell, cast: false });
     }
     const hyp = Math.hypot(len, F2), ang = Math.atan2(F2, len) * sgn;
-    for (const x of [st.x1, st.x2]) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, hyp), M.rail); s.position.set(x, F2 / 2 + 1.0, (st.zBottom + st.zTop) / 2); s.rotation.x = ang; groups.aShell.add(s);
-      const gl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.95, hyp), M.glassIn); gl.position.set(x, F2 / 2 + 0.5, (st.zBottom + st.zTop) / 2); gl.rotation.x = ang; groups.aShell.add(gl);
+    // dark anti-slip strip on every step edge
+    const nose = [];
+    for (let i = 0; i < n; i++) {
+      const zf = st.zBottom + sgn * i * run;            // front edge of step i
+      nose.push(new THREE.BoxGeometry(st.x2 - st.x1 - 0.06, 0.012, 0.05).translate((st.x1 + st.x2) / 2, (i + 1) * rise + 0.004, zf + sgn * 0.035));
+    }
+    groups.aShell.add(new THREE.Mesh(mergeGeometries(nose), M.dark));
+    // round steel handrails 0.9 m above the step edges, with posts and level extensions top and bottom
+    const zA = st.zBottom, yA = rise, zB = st.zBottom + sgn * (n - 1) * run, yB = F2, H = 0.9;
+    const tube = (x, z1, y1, z2, y2, r = 0.022) => {
+      const a = new THREE.Vector3(x, y1, z1), b = new THREE.Vector3(x, y2, z2), L = a.distanceTo(b);
+      const g = new THREE.CylinderGeometry(r, r, L, 12); g.rotateX(Math.PI / 2);
+      const m = new THREE.Matrix4().lookAt(a, b, new THREE.Vector3(0, 1, 0)).setPosition(a.clone().add(b).multiplyScalar(0.5));
+      // lookAt points -z at the target; the cylinder now lies along z, so it lines up either way
+      return g.applyMatrix4(m);
+    };
+    for (const x of [st.x1 + 0.05, st.x2 - 0.05]) {
+      const parts = [
+        tube(x, zA - sgn * 0.3, yA + H, zA, yA + H),                       // bottom extension
+        tube(x, zA, yA + H, zB, yB + H),                                   // sloped rail
+        tube(x, zB, yB + H, zB + sgn * 0.3, yB + H),                       // top extension
+      ];
+      const posts = Math.max(3, Math.round(Math.abs(zB - zA) / 1.2));
+      for (let k = 0; k <= posts; k++) {
+        const t = k / posts, z = zA + (zB - zA) * t, y = yA + (yB - yA) * t;
+        parts.push(tube(x, z, y - 0.02, z, y + H, 0.018));
+      }
+      parts.push(tube(x, zA - sgn * 0.3, yA - rise + 0.02, zA - sgn * 0.3, yA + H, 0.018)); // end posts
+      parts.push(tube(x, zB + sgn * 0.3, yB, zB + sgn * 0.3, yB + H, 0.018));
+      const rail = new THREE.Mesh(mergeGeometries(parts), M.rail); rail.castShadow = true; groups.aShell.add(rail);
+      const gl = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.78, hyp - 0.4), M.glassIn); gl.position.set(x, F2 / 2 + 0.47, (st.zBottom + st.zTop) / 2); gl.rotation.x = ang; groups.aShell.add(gl);
       colliders.push({ x1: x - 0.06, x2: x + 0.06, z1: Math.min(st.zTop, st.zBottom), z2: Math.max(st.zTop, st.zBottom), y1: 0, y2: F2 + 1 });
     }
     if (withEndCollider) colliders.push({ x1: st.x1, x2: st.x2, z1: st.zTop - 0.1, z2: st.zTop + 0.1, y1: 0, y2: 2.2 });
