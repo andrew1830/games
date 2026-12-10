@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { mergeGeometries, addCarFleet, makeCar, addPicketFence, tileTexture, ceilingTexture, instanced } from './details.js';
 
 // Campus model of the Sanger Educational Complex (JFK Middle School + Sanger West HS).
 // Coordinates in metres: +x east, +z south, origin at 36.70895, -119.6806.
@@ -38,6 +39,17 @@ export function buildCampus(scene) {
   M.dark = std(0x2a2f36); M.wood = std(0x9c7b56, { roughness: 0.7 }); M.board = std(0xfafafa, { roughness: 0.5, emissive: 0xbbbbbb, emissiveIntensity: 0.6 });
   M.fence = std(0x1d2126, { metalness: 0.5, roughness: 0.5, transparent: true, opacity: 0.32, depthWrite: false });
   M.door = std(0x3d6fe0, { roughness: 0.5 });
+  M.leaf = std(0xb88d5c, { roughness: 0.55, emissive: 0x3a2a18, emissiveIntensity: 0.5 });
+  M.frame = std(0x8f979f, { metalness: 0.6, roughness: 0.35 });
+  M.alu = std(0x2c3238, { metalness: 0.7, roughness: 0.35 });
+  M.mullion = std(0x39414a, { metalness: 0.6, roughness: 0.4 });
+  M.desk = std(0xd8c7a6, { roughness: 0.6, emissive: 0x2a2418, emissiveIntensity: 0.5 });
+  M.chair = std(0x2f5fd0, { roughness: 0.5 });
+  M.hvac = std(0xb3b9bf, { metalness: 0.4, roughness: 0.5 });
+  const ct = ceilingTexture().clone(); ct.needsUpdate = true; ct.repeat.set(48 / 1.2, 143 / 1.2);
+  M.ceilTile = std(0xffffff, { map: ct, emissive: 0x8e8e8c, emissiveIntensity: 0.6 });
+  const tt = tileTexture().clone(); tt.needsUpdate = true; tt.repeat.set(8, 1.6);
+  M.tile = std(0xffffff, { map: tt, roughness: 0.6, emissive: 0x2a2d30, emissiveIntensity: 0.5 });
 
   const root = new THREE.Group(); scene.add(root);
   const groups = {
@@ -49,6 +61,8 @@ export function buildCampus(scene) {
   const colliders = []; // {x1,x2,z1,z2,y1,y2}
   const footprints = []; // for minimap {x1,x2,z1,z2,kind,label}
   const slabs2 = []; // floor-2 walkable rects {x1,x2,z1,z2}
+  const doors = []; // openable doors
+  const wallKeys = new Set();
 
   const box = (x1, y1, z1, x2, y2, z2, mat, o = {}) => {
     const g = new THREE.BoxGeometry(Math.abs(x2 - x1), Math.abs(y2 - y1), Math.abs(z2 - z1));
@@ -69,6 +83,7 @@ export function buildCampus(scene) {
   // doors: [{c, w, h}] where c is the centre along the wall axis.
   const wall = (axis, k, a1, a2, y0, h, t, mat, doors = [], o = {}) => {
     const lo = Math.min(a1, a2), hi = Math.max(a1, a2);
+    if (o.dedupe) { const key = `${axis}|${k}|${lo}|${hi}|${y0}|${h}`; if (wallKeys.has(key)) return; wallKeys.add(key); }
     const cuts = doors.map((d) => ({ s: d.c - d.w / 2, e: d.c + d.w / 2, h: d.h ?? 2.4 })).sort((p, q) => p.s - q.s);
     let cur = lo;
     const seg = (s, e, yb, yt) => {
@@ -180,18 +195,19 @@ export function buildCampus(scene) {
     }
   }
   for (let z = -150.6; z < -12; z += 2.75) for (const cx of [-111.3, -85.8]) if (rand() < 0.6 && !(cx < -100 && Math.abs(z + 48) < 2) && !(cx > -100 && Math.abs(z + 75) < 4)) carSpots.push([cx, z, cx < -100 ? -Math.PI / 2 : Math.PI / 2]);
-  addCars(carSpots, rand);
+  addCarFleet(root, carSpots, rand, colliders);
   // your car
   const yourCars = {
-    jensen: car(-45, 121.1, Math.PI, 0xf4a42b, true),
-    fowler: car(-110.8, -48, -Math.PI / 2, 0xf4a42b, true),
-    gym: car(55, 121.1, Math.PI, 0xf4a42b, true),
+    jensen: car(-45, 121.1, 0, 0xf4a42b, true),
+    fowler: car(-110.8, -48, Math.PI / 2, 0xf4a42b, true),
+    gym: car(55, 121.1, 0, 0xf4a42b, true),
   };
 
   // campus fence (black metal) with gates
-  const fenceRun = (axis, k, a1, a2, gaps) => wall(axis, k, a1, a2, 0, 2.1, 0.08, M.fence, gaps.map(([s, e]) => ({ c: (s + e) / 2, w: e - s, h: 2.1 })));
-  fenceRun('x', 78, -83, 163, [[-7, 1]]);
-  fenceRun('z', -83, -154, 78, [[-78.5, -71.5]]);
+  addPicketFence(root, [
+    { axis: 'x', k: 78, a1: -83, a2: 163, gaps: [[-7, 1]], inward: -1 },
+    { axis: 'z', k: -83, a1: -154, a2: 78, gaps: [[-78.5, -71.5]], inward: 1 },
+  ], colliders);
 
   // ---------- A-Building (two-storey academic building) ----------
   const A = { x1: -70, x2: -22, z1: -88, z2: 55 };
@@ -232,6 +248,9 @@ export function buildCampus(scene) {
   canopy(A.x2, A.x2 + 6, 26, 34, 3.6, 'x2');
   canopy(A.x1 - 5, A.x1, -30, -22, 3.6, 'x1');
   sign('A', 'Building', 'blue', 3, A.x2 + 6.05, 4.9, 30, Math.PI / 2, true);
+  entranceDoors('z', A.x2, 30, 4, -1, groups.aShell);
+  entranceDoors('z', A.x1, -26, 3, 1, groups.aShell);
+  facadeDetails();
 
   // ---- floor 2 slabs (with atrium void) ----
   const slabMats = [M.wall, M.wall, M.floor, M.ceiling, M.wall, M.wall];
@@ -247,7 +266,7 @@ export function buildCampus(scene) {
   S2(-70, 24.5, -59, 35);             // SW corner
   S2(-40.5, 7, -37, 9);               // landing at top of south stair
   // ceilings / roof
-  box(A.x1, H - 0.7, A.z1, A.x2, H - 0.4, A.z2, M.ceiling, { parent: groups.roof, cast: true });
+  box(A.x1, H - 0.7, A.z1, A.x2, H - 0.4, A.z2, [M.ceiling, M.ceiling, M.silver, M.ceilTile, M.ceiling, M.ceiling], { parent: groups.roof, cast: true });
   box(A.x1, H - 0.4, A.z1, A.x2, H - 0.3, A.z2, M.silver, { parent: groups.roof });
   // skylight strip over atrium
   box(-54, H - 0.72, -68, -38, H - 0.7, 20, M.light, { parent: groups.roof, cast: false });
@@ -297,10 +316,16 @@ export function buildCampus(scene) {
     const parent = y0 > 1 ? groups.aUpper : groups.aShell;
     const dz = (doorSide === 'W' || doorSide === 'E');
     const door = [{ c: doorC, w: 1.4, h: 2.4 }];
-    if (x1 !== -70) wall('z', x1, z1, z2, y0, h, 0.2, M.wall, doorSide === 'W' ? door : [], { parent });
-    if (x2 !== -22) wall('z', x2, z1, z2, y0, h, 0.2, M.wall, doorSide === 'E' ? door : [], { parent });
-    wall('x', z1, x1, x2, y0, h, 0.2, M.wall, doorSide === 'N' ? door : [], { parent });
-    wall('x', z2, x1, x2, y0, h, 0.2, M.wall, doorSide === 'S' ? door : [], { parent });
+    if (x1 !== -70) wall('z', x1, z1, z2, y0, h, 0.2, M.wall, doorSide === 'W' ? door : [], { parent, dedupe: doorSide !== 'W' });
+    if (x2 !== -22) wall('z', x2, z1, z2, y0, h, 0.2, M.wall, doorSide === 'E' ? door : [], { parent, dedupe: doorSide !== 'E' });
+    wall('x', z1, x1, x2, y0, h, 0.2, M.wall, doorSide === 'N' ? door : [], { parent, dedupe: doorSide !== 'N' });
+    wall('x', z2, x1, x2, y0, h, 0.2, M.wall, doorSide === 'S' ? door : [], { parent, dedupe: doorSide !== 'S' });
+    // real swinging door in the opening
+    if (doorSide === 'W') roomDoor('z', x1, doorC, y0, 1, parent, name);
+    if (doorSide === 'E') roomDoor('z', x2, doorC, y0, -1, parent, name);
+    if (doorSide === 'N') roomDoor('x', z1, doorC, y0, 1, parent, name);
+    if (doorSide === 'S') roomDoor('x', z2, doorC, y0, -1, parent, name);
+    if (!['Office', 'Storage', 'A206', 'A207'].includes(name)) deskRows.push({ x1, x2, z1, z2, y0, doorSide });
     // ceiling light
     box(x1 + 2, y0 + h - 0.06, (z1 + z2) / 2 - 0.3, x2 - 2, y0 + h - 0.02, (z1 + z2) / 2 + 0.3, M.light, { parent, cast: false });
     // whiteboard on far wall
@@ -309,7 +334,9 @@ export function buildCampus(scene) {
     // blue door alcove + signs
     if (dz) {
       const xs = doorSide === 'W' ? x1 : x2, out = doorSide === 'W' ? -1 : 1;
-      box(xs + out * 0.11, y0, doorC - 1.2, xs + out * 0.16, y0 + 3.0, doorC + 1.2, M.blue, { parent, cast: false });
+      box(xs + out * 0.11, y0 + 2.45, doorC - 1.2, xs + out * 0.16, y0 + 3.0, doorC + 1.2, M.blue, { parent, cast: false });
+      box(xs + out * 0.11, y0, doorC - 1.2, xs + out * 0.16, y0 + 3.0, doorC - 0.75, M.blue, { parent, cast: false });
+      box(xs + out * 0.11, y0, doorC + 0.75, xs + out * 0.16, y0 + 3.0, doorC + 1.2, M.blue, { parent, cast: false });
       // flag sign projecting into the corridor, readable from both directions
       sign(name, sub, style, 1.5, xs + out * 0.9, y0 + 2.75, doorC, 0, true);
       // flat sign beside the door
@@ -321,6 +348,7 @@ export function buildCampus(scene) {
     footprints.push({ x1, x2, z1, z2, kind: y0 > 1 ? 'room2' : 'room1', label: name, hot: style === 'hot' });
   };
   const RL = 10.5;
+  const deskRows = [];
   // Floor 2 west row: A203…A215 (north → south), doors face the west balcony (east side)
   const west2 = [['A203'], ['A204', 'MS Clar audition'], ['A205', 'MS Clar warm-up'], ['A210', 'HS Clar warm-up'], ['A211', 'HS Clar audition'], ['A212'], ['A213', 'Camera lab'], ['A214', 'Firefighter'], ['A215', 'Computer lab']];
   west2.forEach(([n, s], i) => { const z1 = -70 + i * RL; room(WR[0], z1, WR[1], z1 + RL, F2, 'E', z1 + RL / 2, n, s || '', 'dark'); });
@@ -383,7 +411,7 @@ export function buildCampus(scene) {
     return g;
   };
   // MPR / band / drama (with the blue canopy facing the quad)
-  simpleBuilding(-18.8, -100.5, 59.7, -53.4, 10.5, M.white, M.blue, { label: 'MPR + band room', glass: true });
+  simpleBuilding(-18.8, -100.5, 59.7, -53.4, 10.5, M.tile, M.blue, { label: 'MPR + band room', glass: true });
   box(10, 10.5, -96, 50, 13, -60, M.grey, {}); // MPR fly volume
   canopy(-10, 48, -53.4, -47.5, 4.2);
   // gym with an entrance on the west side
@@ -404,6 +432,12 @@ export function buildCampus(scene) {
     box(gx2 - 6, 0, -10, gx2 - 0.5, 2.4, 60, std(0x6c7a89), { collide: true });
     canopy(gx1 - 6, gx1, 26, 34, 3.6, 'x1');
     sign('Gym', 'JFK', 'blue', 3, gx1 - 6.05, 4.9, 30, -Math.PI / 2, true);
+    entranceDoors('z', gx1, 30, 4, 1, root);
+    // vertical metal panel ribs
+    const rib = new THREE.BoxGeometry(0.08, 6.4, 0.12), mats = [];
+    for (let z = gz1 + 1; z < gz2; z += 1.6) { if (Math.abs(z - 30) < 3) continue; mats.push(new THREE.Matrix4().makeTranslation(gx1 - 0.26, 7.4, z), new THREE.Matrix4().makeTranslation(gx2 + 0.26, 7.4, z)); }
+    for (let x = gx1 + 1; x < gx2; x += 1.6) mats.push(new THREE.Matrix4().makeTranslation(x, 7.4, gz2 + 0.26), new THREE.Matrix4().makeTranslation(x, 7.4, gz1 - 0.26).multiply(new THREE.Matrix4()));
+    instanced(root, rib, M.silver, mats);
   }
   simpleBuilding(108, -127, 128.7, -99, 6, M.silver, M.grey, { label: 'Central plant' });
   // hard courts + tennis
@@ -448,6 +482,149 @@ export function buildCampus(scene) {
     jensen: label('E Jensen Ave', 40, 2, 160, 'road'),
   };
 
+
+  // classroom desks + chairs
+  {
+    const deskG = new THREE.BoxGeometry(0.62, 0.04, 0.5); deskG.translate(0, 0.74, 0);
+    const legG = new THREE.BoxGeometry(0.04, 0.72, 0.04);
+    const legs = [[-0.27, -0.21], [0.27, -0.21], [-0.27, 0.21], [0.27, 0.21]].map(([a, b]) => legG.clone().translate(a, 0.36, b));
+    const seat = new THREE.BoxGeometry(0.42, 0.05, 0.4); seat.translate(0, 0.45, 0.48);
+    const back = new THREE.BoxGeometry(0.42, 0.36, 0.04); back.translate(0, 0.68, 0.68);
+    const chairLegs = [[-0.18, 0.32], [0.18, 0.32], [-0.18, 0.64], [0.18, 0.64]].map(([a, b]) => legG.clone().scale(1, 0.62, 1).translate(a, 0.22, b));
+    const deskGeo = mergeGeometries([deskG, ...legs]);
+    const chairGeo = mergeGeometries([seat, back, ...chairLegs]);
+    const dm = [], cm = [];
+    for (const r of deskRows) {
+      const facesX = r.doorSide === 'W' || r.doorSide === 'E';
+      const w = r.x2 - r.x1, d = r.z2 - r.z1;
+      // students face the far wall (whiteboard)
+      const rot = r.doorSide === 'W' ? -Math.PI / 2 : r.doorSide === 'E' ? Math.PI / 2 : Math.PI;
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      const nx = facesX ? 3 : 2, nz = facesX ? 4 : 3;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+        const x = r.x1 + w * (0.28 + 0.5 * i / Math.max(1, nx - 1)) * (facesX ? 1 : 1);
+        const z = r.z1 + d * (0.2 + 0.6 * j / Math.max(1, nz - 1));
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(x, r.y0 + 0.01, z), q, new THREE.Vector3(1, 1, 1));
+        dm.push(m); cm.push(m.clone());
+      }
+    }
+    instanced(groups.aUpper, deskGeo, M.desk, dm);
+    instanced(groups.aUpper, chairGeo, M.chair, cm);
+  }
+
+  function roomDoor(axis, k, c, y0, into, parent, name) {
+    // frame
+    const fw = 0.07, gap = 1.4, h = 2.4;
+    if (axis === 'z') { box(k - 0.12, y0, c - gap / 2, k + 0.12, y0 + h, c - gap / 2 + fw, M.frame, { parent, cast: false }); box(k - 0.12, y0, c + gap / 2 - fw, k + 0.12, y0 + h, c + gap / 2, M.frame, { parent, cast: false }); box(k - 0.12, y0 + h - fw, c - gap / 2, k + 0.12, y0 + h, c + gap / 2, M.frame, { parent, cast: false }); }
+    else { box(c - gap / 2, y0, k - 0.12, c - gap / 2 + fw, y0 + h, k + 0.12, M.frame, { parent, cast: false }); box(c + gap / 2 - fw, y0, k - 0.12, c + gap / 2, y0 + h, k + 0.12, M.frame, { parent, cast: false }); box(c - gap / 2, y0 + h - fw, k - 0.12, c + gap / 2, y0 + h, k + 0.12, M.frame, { parent, cast: false }); }
+    makeDoor({ axis, k, hinge: c - gap / 2 + fw, dir: 1, lw: gap - 2 * fw - 0.01, h: h - fw - 0.01, y0, into, parent, kind: 'room', name, span: [c - gap / 2, c + gap / 2] });
+  }
+
+  function entranceDoors(axis, k, c, w, into, parent) {
+    const h = 2.7;
+    // transom glass + frame above the doors
+    if (axis === 'z') { box(k - 0.1, h, c - w / 2, k + 0.1, 3.1, c + w / 2, M.glass, { parent, cast: false }); box(k - 0.12, h - 0.06, c - w / 2, k + 0.12, h, c + w / 2, M.alu, { parent }); }
+    const lw = w / 2 - 0.02;
+    makeDoor({ axis, k, hinge: c - w / 2, dir: 1, lw, h: h - 0.06, y0: 0, into, parent, kind: 'glass', span: [c - w / 2, c] });
+    makeDoor({ axis, k, hinge: c + w / 2, dir: -1, lw, h: h - 0.06, y0: 0, into, parent, kind: 'glass', span: [c, c + w / 2] });
+  }
+
+  function makeDoor({ axis, k, hinge, dir, lw, h, y0, into, parent, kind, name, span }) {
+    const pivot = new THREE.Group();
+    pivot.position.set(axis === 'z' ? k : hinge, y0, axis === 'z' ? hinge : k);
+    const leaf = new THREE.Group();
+    const along = (len, thick, hh, off, yy, mat) => {
+      const g = axis === 'z' ? new THREE.BoxGeometry(thick, hh, len) : new THREE.BoxGeometry(len, hh, thick);
+      const m = new THREE.Mesh(g, mat); m.castShadow = kind !== 'glass';
+      if (axis === 'z') m.position.set(0, yy, dir * off); else m.position.set(dir * off, yy, 0);
+      leaf.add(m); return m;
+    };
+    if (kind === 'glass') {
+      along(lw, 0.05, h, lw / 2, h / 2, M.glass).renderOrder = 2;
+      along(lw, 0.07, 0.12, lw / 2, 0.06, M.alu); along(lw, 0.07, 0.1, lw / 2, h - 0.05, M.alu);
+      along(0.08, 0.07, h, 0.04, h / 2, M.alu); along(0.08, 0.07, h, lw - 0.04, h / 2, M.alu);
+      along(lw * 0.7, 0.16, 0.05, lw / 2, 1.05, M.frame); // push bar
+    } else {
+      along(lw, 0.05, h, lw / 2, h / 2, M.leaf);
+      along(0.14, 0.06, 0.8, lw - 0.35, 1.45, M.glass); // vision light
+      along(0.14, 0.13, 0.03, lw - 0.12, 1.0, M.frame); // lever
+    }
+    pivot.add(leaf); parent.add(pivot);
+    // local leaf direction is (dir) along the wall axis; swing it to point "into" the room
+    const target = axis === 'z' ? new THREE.Vector2(into, 0) : new THREE.Vector2(0, into);
+    const base = axis === 'z' ? Math.atan2(-dir, 0) : Math.atan2(0, dir); // rotation that maps local +x to current leaf dir
+    const want = Math.atan2(-target.y, target.x);
+    let openAngle = want - base; openAngle = Math.atan2(Math.sin(openAngle), Math.cos(openAngle)) * 0.94;
+    const col = axis === 'z' ? { x1: k - 0.08, x2: k + 0.08, z1: span[0], z2: span[1], y1: y0, y2: y0 + h } : { x1: span[0], x2: span[1], z1: k - 0.08, z2: k + 0.08, y1: y0, y2: y0 + h };
+    const centre = axis === 'z' ? new THREE.Vector3(k, y0, (span[0] + span[1]) / 2) : new THREE.Vector3((span[0] + span[1]) / 2, y0, k);
+    const d = { pivot, openAngle, t: 0, target: 0, collider: col, centre, kind, name, axis, into };
+    col.door = d; colliders.push(col); doors.push(d);
+    return d;
+  }
+
+  function facadeDetails() {
+    const P = groups.aShell;
+    // window mullions on both glass bands, all four sides
+    const mull = new THREE.BoxGeometry(0.07, 1, 0.07), mats = [];
+    const addM = (x, z, y0, y1) => mats.push(new THREE.Matrix4().compose(new THREE.Vector3(x, (y0 + y1) / 2, z), new THREE.Quaternion(), new THREE.Vector3(1, y1 - y0, 1)));
+    for (const [y0, y1] of [[1.0, 3.1], [5.4, 7.6]]) {
+      for (let z = A.z1 + 0.8; z < A.z2; z += 1.55) {
+        if (!(y0 < 3 && Math.abs(z - 30) < 2.2)) addM(A.x2 + 0.23, z, y0, y1);
+        if (!(y0 < 3 && Math.abs(z + 26) < 1.7)) addM(A.x1 - 0.23, z, y0, y1);
+      }
+      for (let x = A.x1 + 0.8; x < A.x2; x += 1.55) { addM(x, A.z1 - 0.23, y0, y1); addM(x, A.z2 + 0.23, y0, y1); }
+    }
+    instanced(P, mull, M.mullion, mats);
+    // horizontal transoms
+    for (const y of [2.05, 6.5]) {
+      box(A.x2 + 0.19, y, A.z1, A.x2 + 0.27, y + 0.06, A.z2, M.mullion, { parent: P, cast: false });
+      box(A.x1 - 0.27, y, A.z1, A.x1 - 0.19, y + 0.06, A.z2, M.mullion, { parent: P, cast: false });
+    }
+    // panel reveal lines on the white bands
+    for (const y of [3.75, 4.6, 8.15]) {
+      box(A.x2 + 0.2, y, A.z1, A.x2 + 0.23, y + 0.03, A.z2, M.grey, { parent: P, cast: false });
+      box(A.x1 - 0.23, y, A.z1, A.x1 - 0.2, y + 0.03, A.z2, M.grey, { parent: P, cast: false });
+    }
+    // sunshade fins above the 2nd-floor windows (east side), white with blue edge
+    for (const [y, d] of [[7.7, 1.1], [7.25, 0.8]]) {
+      box(A.x2 + 0.2, y, A.z1 + 2, A.x2 + 0.2 + d, y + 0.08, A.z2 - 2, M.white, { parent: P });
+      box(A.x2 + 0.2 + d - 0.05, y - 0.04, A.z1 + 2, A.x2 + 0.25 + d, y + 0.12, A.z2 - 2, M.blue, { parent: P, cast: false });
+    }
+    // blue projecting window boxes on the east facade
+    for (const z of [-70, -35, 5]) {
+      box(A.x2 + 0.2, 5.0, z, A.x2 + 1.0, 5.15, z + 7, M.blue, { parent: P });
+      box(A.x2 + 0.2, 7.85, z, A.x2 + 1.0, 8.0, z + 7, M.blue, { parent: P });
+      box(A.x2 + 0.85, 5.0, z, A.x2 + 1.0, 8.0, z + 0.15, M.blue, { parent: P }); box(A.x2 + 0.85, 5.0, z + 6.85, A.x2 + 1.0, 8.0, z + 7, M.blue, { parent: P });
+    }
+    // rooftop mechanical units
+    for (const [x, z] of [[-60, -70], [-60, -30], [-60, 10], [-32, -55], [-32, -10], [-32, 30], [-46, 40]]) {
+      box(x - 1.6, H - 0.3, z - 2.4, x + 1.6, H + 1.5, z + 2.4, M.hvac, { parent: groups.roof });
+      for (const dz of [-1.2, 1.2]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.12, 16), M.dark); f.position.set(x, H + 1.56, z + dz); groups.roof.add(f); }
+    }
+    // parapet coping
+    box(A.x1 - 0.25, H, A.z1 - 0.25, A.x2 + 0.25, H + 0.12, A.z1 + 0.25, M.silver, { parent: groups.roof });
+    box(A.x1 - 0.25, H, A.z2 - 0.25, A.x2 + 0.25, H + 0.12, A.z2 + 0.25, M.silver, { parent: groups.roof });
+    // flagpoles at the north-west corner (from photos)
+    for (const z of [-93, -97]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 12, 10), M.frame); pole.position.set(-76, 6, z); pole.castShadow = true; root.add(pole);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), std(0xd8b04a, { metalness: 0.8, roughness: 0.3 })); ball.position.set(-76, 12.1, z); root.add(ball);
+    }
+    // parking + plaza light poles
+    const poleG = new THREE.CylinderGeometry(0.09, 0.14, 9, 8); poleG.translate(0, 4.5, 0);
+    const armG = new THREE.BoxGeometry(1.4, 0.12, 0.12); armG.translate(0.6, 8.9, 0);
+    const headG = new THREE.BoxGeometry(0.7, 0.18, 0.45); headG.translate(1.2, 8.8, 0);
+    const pm = [];
+    for (let x = -95; x < 160; x += 32) for (const z of [84.5, 104.8, 128]) pm.push(new THREE.Matrix4().makeTranslation(x, 0, z));
+    for (let z = -140; z < -15; z += 30) pm.push(new THREE.Matrix4().makeTranslation(-98.5, 0, z));
+    instanced(root, poleG, M.frame, pm, { cast: true }); instanced(root, armG, M.frame, pm); instanced(root, headG, M.light, pm);
+    for (const m of pm) { const e = new THREE.Vector3().setFromMatrixPosition(m); colliders.push({ x1: e.x - 0.2, x2: e.x + 0.2, z1: e.z - 0.2, z2: e.z + 0.2, y1: 0, y2: 9 }); }
+    // plaza planters + seat walls
+    for (const [x1, z1, x2, z2] of [[2, 44, 12, 47], [20, 52, 32, 55], [-12, 70, -6, 74], [10, 62, 16, 68]]) box(x1, 0, z1, x2, 0.55, z2, M.concrete, { collide: true });
+    for (const [x1, z1, x2, z2] of [[2.3, 44.3, 11.7, 46.7], [20.3, 52.3, 31.7, 54.7], [10.3, 62.3, 15.7, 67.7]]) box(x1, 0.55, z1, x2, 0.62, z2, M.lawn, { cast: false });
+    // bike racks / trash cans near entrances
+    for (const [x, z] of [[-15, 24], [-15, 36], [36, 24], [-78, -20]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.95, 12), std(0x2a5c8a)); c.position.set(x, 0.48, z); c.castShadow = true; root.add(c); colliders.push({ x1: x - 0.3, x2: x + 0.3, z1: z - 0.3, z2: z + 0.3, y1: 0, y2: 1 }); }
+  }
+
   // ---------- helpers that need closure ----------
   function canopy(x1, x2, z1, z2, h, outer) {
     box(x1, h, z1, x2, h + 0.5, z2, M.white, {});
@@ -458,10 +635,7 @@ export function buildCampus(scene) {
     else for (let z = z1 + 1; z < z2; z += 6) { const ox = outer === 'x1' ? x1 + 0.6 : x2 - 0.6; box(ox - 0.2, 0, z - 0.2, ox + 0.2, h, z + 0.2, M.white, { collide: true }); }
   }
   function car(x, z, rot, color, highlight) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.75, 4.5), std(color, { roughness: 0.35, metalness: 0.4 }));
-    body.position.y = 0.6; body.castShadow = true; g.add(body);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.6, 2.4), M.glass); cab.position.set(0, 1.25, 0.15); g.add(cab);
+    const g = makeCar('suv', color);
     g.position.set(x, 0.03, z); g.rotation.y = rot; root.add(g);
     const horiz = Math.abs(Math.sin(rot)) > 0.5;
     colliders.push(horiz ? { x1: x - 2.3, x2: x + 2.3, z1: z - 1.1, z2: z + 1.1, y1: 0, y2: 1.6 } : { x1: x - 1.1, x2: x + 1.1, z1: z - 2.3, z2: z + 2.3, y1: 0, y2: 1.6 });
@@ -471,22 +645,6 @@ export function buildCampus(scene) {
       g.visible = false;
     }
     return g;
-  }
-  function addCars(spots, rnd) {
-    const bodyG = new THREE.BoxGeometry(1.85, 0.75, 4.5), cabG = new THREE.BoxGeometry(1.65, 0.6, 2.4);
-    const bodies = new THREE.InstancedMesh(bodyG, std(0xffffff, { roughness: 0.35, metalness: 0.4 }), spots.length);
-    const cabs = new THREE.InstancedMesh(cabG, M.glass, spots.length);
-    const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
-    spots.forEach(([x, z, r], i) => {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r);
-      mm.compose(new THREE.Vector3(x, 0.63, z), q, new THREE.Vector3(1, 1, 1)); bodies.setMatrixAt(i, mm);
-      const off = new THREE.Vector3(0, 0, 0.15).applyQuaternion(q);
-      mm.compose(new THREE.Vector3(x + off.x, 1.28, z + off.z), q, new THREE.Vector3(1, 1, 1)); cabs.setMatrixAt(i, mm);
-      bodies.setColorAt(i, col.setHex(C.car[Math.floor(rnd() * C.car.length)]));
-      const horiz = Math.abs(Math.sin(r)) > 0.5;
-      colliders.push(horiz ? { x1: x - 2.3, x2: x + 2.3, z1: z - 1.1, z2: z + 1.1, y1: 0, y2: 1.6 } : { x1: x - 1.1, x2: x + 1.1, z1: z - 2.3, z2: z + 2.3, y1: 0, y2: 1.6 });
-    });
-    bodies.castShadow = true; root.add(bodies); root.add(cabs);
   }
   function addTrees(list) {
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.22, 2.6, 6), std(0x6b5440), list.length);
@@ -500,8 +658,9 @@ export function buildCampus(scene) {
     trunk.castShadow = crown.castShadow = true; root.add(trunk); root.add(crown);
   }
 
+  root.traverse((o) => { if (o.isMesh && (o.material === M.glass || o.material === M.glassIn)) o.renderOrder = o.material === M.glass ? 1 : 2; });
   return {
-    root, groups, colliders, footprints, slabs2, yourCars, roomCentres, labels,
+    root, groups, colliders, footprints, slabs2, yourCars, roomCentres, labels, doors,
     stairs: [
       { ...STAIR, dir: -1 }, // zTop < zBottom
       { ...STAIR_N, dir: 1 },

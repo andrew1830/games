@@ -130,13 +130,15 @@ export class Walker {
       <canvas class="hud-map" width="320" height="320" aria-label="Minimap"></canvas>
       <div class="hud-floor"></div>
       <div class="hud-joy" aria-hidden="true"><div class="hud-joy-knob"></div></div>
+      <button class="hud-door" data-act="door" hidden><span>Open door</span><kbd>E</kbd></button>
       <div class="hud-bottom">
         <div class="hud-progress"><div class="hud-progress-fill"></div><div class="hud-progress-cps"></div></div>
         <div class="hud-controls">
-          <button class="hud-btn" data-act="restart" aria-label="Restart">↺</button>
+          <button class="hud-btn" data-act="restart" aria-label="Restart from the car">↺</button>
+          <button class="hud-btn" data-act="prev" aria-label="Back to previous checkpoint">⏮</button>
           <button class="hud-btn hud-play" data-act="play" aria-label="Pause">❚❚</button>
           <button class="hud-btn" data-act="next" aria-label="Skip to next checkpoint">⏭</button>
-          <button class="hud-btn hud-speed" data-act="speed">1×</button>
+          <button class="hud-btn hud-speed" data-act="speed" aria-label="Walking speed">Speed 1×</button>
           <div class="hud-seg" role="group" aria-label="Movement mode">
             <button data-act="guided" aria-pressed="true">Guided</button>
             <button data-act="free" aria-pressed="false">Free walk</button>
@@ -153,7 +155,9 @@ export class Walker {
       if (a === 'play') this.togglePlay();
       if (a === 'restart') this.restart();
       if (a === 'next') this.skipNext();
-      if (a === 'speed') { this.speedMul = this.speedMul === 1 ? 2 : this.speedMul === 2 ? 4 : 1; b.textContent = this.speedMul + '×'; }
+      if (a === 'prev') this.skipPrev();
+      if (a === 'door') this.toggleDoor();
+      if (a === 'speed') { this.speedMul = this.speedMul >= 3 ? 1 : this.speedMul + 1; b.textContent = `Speed ${this.speedMul}×`; }
       if (a === 'guided' || a === 'free') this.setMode(a);
       if (a === 'continue') { this.hideCard(); this.hold = 0; this.playing = true; this._syncPlay(); }
       if (a === 'again') this.restart();
@@ -166,7 +170,7 @@ export class Walker {
     const c = this.el;
     let drag = null;
     c.addEventListener('pointerdown', (e) => {
-      if (!this.active || e.target.closest('.hud-bottom,.hud-top,.hud-card,.hud-map,.hud-joy')) return;
+      if (!this.active || e.target.closest('.hud-bottom,.hud-top,.hud-card,.hud-map,.hud-joy,.hud-door')) return;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; c.setPointerCapture?.(e.pointerId);
     });
     c.addEventListener('pointermove', (e) => {
@@ -187,8 +191,16 @@ export class Walker {
       if (k === ' ') { this.togglePlay(); e.preventDefault(); }
       if (k === 'escape') this.stop();
       if (k === 'n') this.skipNext();
+      if (k === 'b') this.skipPrev();
+      if (k === 'e' || k === 'f') this.toggleDoor();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    // progress bar: click or drag to scrub
+    const bar = this.$('.hud-progress'); let scrub = false;
+    const seek = (e) => { const r = bar.getBoundingClientRect(); const f = THREE.MathUtils.clamp((e.clientX - r.left) / r.width, 0, 1); this.jumpTo(f * this.path.length); };
+    bar.addEventListener('pointerdown', (e) => { scrub = true; bar.setPointerCapture(e.pointerId); seek(e); e.stopPropagation(); });
+    bar.addEventListener('pointermove', (e) => { if (scrub) seek(e); });
+    bar.addEventListener('pointerup', () => (scrub = false)); bar.addEventListener('pointercancel', () => (scrub = false));
     // joystick
     const joy = this.$('.hud-joy'), knob = this.$('.hud-joy-knob');
     let jid = null, jc = null;
@@ -212,8 +224,8 @@ export class Walker {
     this.restart();
     this.setMode('guided');
     this.$('.hud-hint').textContent = matchMedia('(pointer: coarse)').matches
-      ? 'Drag to look around. Switch to Free walk to use the joystick.'
-      : 'Drag to look around. WASD or arrow keys to walk freely. Space pauses.';
+      ? 'Drag to look around. Free walk adds a joystick and door buttons. Tap the progress bar to jump.'
+      : 'Drag to look. WASD to walk (Shift runs), E opens doors, B and N step between checkpoints, Space pauses.';
   }
 
   stop() {
@@ -222,6 +234,7 @@ export class Walker {
   }
 
   restart() {
+    for (const d of this.campus.doors) { d.target = 0; d.t = 0; d.pivot.rotation.y = 0; }
     this.s = 0; this.hold = 0; this.passed.clear(); this.playing = true; this.lookYaw = 0; this.lookPitch = 0; this.dist = 0;
     pointAt(this.path, 0, this.pos); this.y = this.pos.y;
     const ahead = pointAt(this.path, 3);
@@ -239,8 +252,47 @@ export class Walker {
   _syncPlay() { const b = this.$('.hud-play'); b.textContent = this.playing && this.mode === 'guided' ? '❚❚' : '▶'; b.setAttribute('aria-label', this.playing ? 'Pause' : 'Play'); }
 
   skipNext() {
-    const next = this.path.cps.find((c) => c.s > this.s + 0.5 && c.stop);
-    if (next) { this.setMode('guided'); this.s = next.s - 0.01; this.hold = 0; this.hideCard(); this.playing = true; this._syncPlay(); }
+    const next = this.path.cps.find((c) => c.s > this.s + 0.5 && (c.stop || c.final));
+    if (next) this.jumpTo(next.s, next);
+  }
+  skipPrev() {
+    const prev = [...this.path.cps].reverse().find((c) => (c.stop || c.final) && c.s < this.s - 1.5);
+    if (!prev || prev.s === 0) { this.restart(); return; }
+    this.jumpTo(prev.s, prev);
+  }
+  jumpTo(s, cp) {
+    if (this.mode === 'free') this.setMode('guided');
+    this.s = THREE.MathUtils.clamp(s, 0, this.path.length);
+    this.passed = new Set(this.path.cps.filter((c) => c.s <= this.s + 0.01).map((c) => c.s));
+    this.hold = 0; pointAt(this.path, this.s, this.pos); this.y = this.pos.y;
+    const ahead = pointAt(this.path, Math.min(this.path.length, this.s + 2.6));
+    if (ahead.distanceTo(this.pos) > 0.2) this.yaw = Math.atan2(-(ahead.x - this.pos.x), -(ahead.z - this.pos.z));
+    this.lookYaw = this.lookPitch = 0;
+    if (cp) { this.playing = false; this.showCard(cp, !!cp.final); } else this.hideCard();
+    this._syncPlay();
+  }
+  toggleDoor() {
+    const d = this.nearDoor; if (!d) return;
+    const to = d.target ? 0 : 1;
+    if (!to && Math.hypot(d.centre.x - this.pos.x, d.centre.z - this.pos.z) < 0.7) return; // standing in the doorway
+    const group = d.kind === 'glass' ? this.campus.doors.filter((o) => o.kind === 'glass' && o.centre.distanceTo(d.centre) < 2.6) : [d];
+    group.forEach((o) => (o.target = to));
+  }
+  _updateDoors(dt) {
+    const k = Math.min(1, dt * 5);
+    const fx = -Math.sin(this.yaw + this.lookYaw), fz = -Math.cos(this.yaw + this.lookYaw);
+    let best = null, bestD = 2.6;
+    for (const d of this.campus.doors) {
+      const dx = d.centre.x - this.pos.x, dz = d.centre.z - this.pos.z, dist = Math.hypot(dx, dz);
+      const same = Math.abs(d.centre.y - this.y) < 1.5;
+      if (same && this.mode === 'guided' && dist < 4.2) d.target = 1;
+      if (same && this.mode === 'free' && dist < bestD && ((dx * fx + dz * fz) / (dist || 1) > 0.2 || dist < 1)) { best = d; bestD = dist; }
+      if (d.t !== d.target) { d.t += (d.target - d.t) * k; if (Math.abs(d.t - d.target) < 0.003) d.t = d.target; d.pivot.rotation.y = d.openAngle * d.t; }
+    }
+    this.nearDoor = best;
+    const btn = this.$('.hud-door');
+    if (best) { btn.hidden = false; btn.querySelector('span').textContent = `${best.target ? 'Close' : 'Open'} ${best.name && best.kind === 'room' ? best.name : 'door'}`; }
+    else btn.hidden = true;
   }
 
   setMode(m) {
@@ -297,6 +349,7 @@ export class Walker {
     const r = 0.28;
     for (const c of this.campus.colliders) {
       if (c.y2 < y + 0.35 || c.y1 > y + 1.75) continue;
+      if (c.door && c.door.t > 0.5) continue;
       if (x + r > c.x1 && x - r < c.x2 && z + r > c.z1 && z - r < c.z2) return true;
     }
     const b = this.campus.bounds; if (x < b.x1 || x > b.x2 || z < b.z1 || z > b.z2) return true;
@@ -362,7 +415,8 @@ export class Walker {
       fx += this.joy.x; fz += this.joy.y;
       const L = Math.hypot(fx, fz);
       if (L > 0.05) {
-        const sp = (K.has('shift') ? 3.4 : 1.7) * Math.min(1, L) / L;
+        const base = 2.6 * this.speedMul;
+        const sp = (K.has('shift') ? base * 1.8 : base) * Math.min(1, L) / L;
         const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
         const dx = (fx * cos + fz * sin) * sp * dt, dz = (-fx * sin + fz * cos) * sp * dt;
         const x0 = this.pos.x, z0 = this.pos.z;
@@ -375,6 +429,7 @@ export class Walker {
     this.camera.position.set(this.pos.x, this.y + EYE + bob, this.pos.z);
     this.camera.rotation.set(this.pitch + this.lookPitch, this.yaw + this.lookYaw, 0, 'YXZ');
 
+    this._updateDoors(dt);
     this._updateMarkers(t);
     this._updateHud();
   }

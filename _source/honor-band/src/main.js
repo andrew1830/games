@@ -174,7 +174,7 @@ import('./viewer.js').then(({ CampusViewer }) => {
     viewer = new CampusViewer(viewerEl); window.__viewer = viewer;
     const start = location.hash.slice(1); if (start) showTab(start, false);
   } catch (err) {
-    viewerEl.innerHTML = '<div class="viewer-loading">3D needs WebGL, which this browser has turned off. The plan and links below still work.</div>';
+    viewerEl.innerHTML = '<div class="viewer-loading">The 3D view could not start on this browser. The plan and links below still work.</div>';
     console.error(err);
   }
 });

@@ -16,7 +16,7 @@ export class CampusViewer {
     this.el = el;
     const coarse = matchMedia('(pointer: coarse)').matches;
     const canvasWrap = document.createElement('div'); canvasWrap.className = 'viewer-canvas'; el.appendChild(canvasWrap);
-    const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
     r.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.6 : 2));
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
@@ -24,17 +24,17 @@ export class CampusViewer {
     const lr = new CSS2DRenderer(); lr.domElement.className = 'viewer-labels'; canvasWrap.appendChild(lr.domElement); this.labelRenderer = lr;
 
     const scene = new THREE.Scene(); this.scene = scene;
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 3000);
-    this.fpCamera = new THREE.PerspectiveCamera(72, 1, 0.05, 3200);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 3000);
+    this.fpCamera = new THREE.PerspectiveCamera(72, 1, 0.08, 3200);
 
     // sky dome (early winter morning)
     this.skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
+      side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
       uniforms: { top: { value: new THREE.Color(0x7fa6cf) }, mid: { value: new THREE.Color(0xc9d6e2) }, bottom: { value: new THREE.Color(0xf1d9bd) } },
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.12 ? mix(mid, top, smoothstep(0.12, 0.7, h)) : mix(bottom, mid, smoothstep(-0.05, 0.12, h)); gl_FragColor = vec4(c, 1.0); }',
     });
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), this.skyMat); scene.add(this.sky);
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), this.skyMat); this.sky.renderOrder = -10; this.sky.frustumCulled = false; scene.add(this.sky);
 
     const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x8d8466, 1.35); scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffe2bf, 2.1);
@@ -53,8 +53,8 @@ export class CampusViewer {
     for (const key of Object.keys(ROUTES)) {
       const p = routePath(key);
       const curve = new THREE.CurvePath();
-      for (let i = 1; i < p.pts.length; i++) curve.add(new THREE.LineCurve3(p.pts[i - 1].clone().setY(p.pts[i - 1].y + 0.25), p.pts[i].clone().setY(p.pts[i].y + 0.25)));
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(80, Math.round(p.length * 1.5)), 0.9, 8, false), new THREE.MeshBasicMaterial({ color: 0xf4a42b }));
+      for (let i = 1; i < p.pts.length; i++) curve.add(new THREE.LineCurve3(p.pts[i - 1].clone().setY(p.pts[i - 1].y + 0.6), p.pts[i].clone().setY(p.pts[i].y + 0.6)));
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(80, Math.round(p.length * 1.5)), 1.3, 8, false), new THREE.MeshBasicMaterial({ color: 0xf4a42b }));
       const pulse = new THREE.Mesh(new THREE.SphereGeometry(1.8, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
       const g = new THREE.Group(); g.add(tube, pulse); g.visible = false; this.routeGroup.add(g);
       this.routeVis[key] = { g, curve, len: p.length, pulse };

@@ -1,6 +1,6 @@
 // Offline cache: network-first for pages, cache-first for built assets and fonts.
-const CACHE = 'hb-mxgzofc2';
-const PRECACHE = ["./","./assets/index-CFpOfjMO.css","./assets/index-DUN9rj7c.js","./assets/viewer-Dfp407in.js","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"];
+const CACHE = 'hb-mxh0lh7k';
+const PRECACHE = ["./","./assets/index-D14n6eXx.css","./assets/index-wLYy7rxu.js","./assets/viewer-BpLlbuF4.js","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('hb-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
