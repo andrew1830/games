@@ -77,6 +77,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 40px; }
 .map-label.park.alt { opacity: .85; }
 .map-label.gate { background: #fff; color: var(--ink); border-left-color: var(--amber); }
 .map-label.muted { opacity: .72; }
+.map-label.drive { background: #fff; color: var(--ink); border-left-color: var(--royal); }
+.map-label.drive span { color: var(--slate); }
 .map-label.road { background: none; border: 0; color: #fff; text-shadow: 0 1px 2px #000; font-weight: 700; }
 
 .stage-bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 12px 0; }

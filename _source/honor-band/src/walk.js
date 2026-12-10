@@ -4,56 +4,50 @@ import { F2, EYE } from './campus.js';
 // ---------------- routes ----------------
 const cp = (p, title, text, o = {}) => ({ p, cp: { title, text, stop: true, ...o } });
 const STAIR_UP = [
-  [-39, 0, 22.6], [-39, 0, 21], [-39, F2, 9], [-39, F2, 8], [-35, F2, 6],
-  cp([-35, F2, -20.5], 'Passing A207', 'This is the audition room. Warm up first: A206 is the next door north.', { stop: false }),
-  [-35, F2, -33.25], [-33.2, F2, -33.25],
-  cp([-28.5, F2, -33.25], 'Warm up in A206', 'MS Flute warm-up room. Stay here until about 7:55.'),
-  [-33.2, F2, -33.25], [-35, F2, -31],
-  cp([-36.2, F2, -25.6], 'Wait outside A207', 'Ella is second in line. Wait here until 1 to 2 students before 8:05.'),
-  [-33.2, F2, -22.75],
-  cp([-28.5, F2, -22.75], 'Audition in A207', 'MS Flute audition room. Timed. Being stopped early is normal.', { final: true }),
+  [-46.5, 0, 22.6], [-46.5, 0, 21], [-46.5, F2, 9], [-46.5, F2, 8], [-43.4, F2, 8], [-42.4, F2, 6],
+  cp([-42.4, F2, -20.5], 'Passing A207', 'This is the audition room. Warm up first: A206 is the next door north.', { stop: false }),
+  [-42.4, F2, -33.25], [-40.8, F2, -33.25],
+  cp([-36, F2, -33.25], 'Warm up in A206', 'MS Flute warm-up room. Stay here until about 7:55.'),
+  [-40.8, F2, -33.25], [-42.4, F2, -31],
+  cp([-43.2, F2, -25.6], 'Wait outside A207', 'Ella is second in line. Wait here until 1 to 2 students before 8:05.'),
+  [-40.8, F2, -22.75],
+  cp([-36, F2, -22.75], 'Audition in A207', 'MS Flute audition room. Timed. Being stopped early is normal.', { final: true }),
 ];
 
 export const ROUTES = {
   jensen: {
-    name: 'From the Jensen Ave lot',
-    short: 'Jensen lot',
-    car: 'jensen',
+    name: 'From the Jensen Ave lot', short: 'Jensen lot', car: 'jensen',
     pts: [
-      cp([-45, 0, 117.3], 'Park in the Jensen Ave lot', 'West end, under the solar canopies. Walk north toward the school.'),
-      [-45, 0, 104.8], [-45, 0, 84], [-3, 0, 84],
-      cp([-3, 0, 78.2], 'South entrance', 'The gate in the fence at the north edge of the lot.', { stop: false }),
-      [-3, 0, 62], [-10, 0, 42], [-14, 0, 30],
-      cp([-21.6, 0, 30], 'A-Building east doors', 'Under the blue canopy. Inside is a two-storey atrium with open stairs.', { stop: false }),
-      [-27, 0, 30], [-35, 0, 25.5],
+      cp([-45, 0, 111.5], 'Park in the Jensen Ave lot', 'West end, under the solar canopies. Walk north toward the school.'),
+      [-45, 0, 102], [-45, 0, 81], [9, 0, 81],
+      cp([10, 0, 75], 'South entrance', 'The gate in the fence at the plaza, beside the curved steps.', { stop: false }),
+      [-3.6, 0, 73.8], [-6, 0, 66], [-6, 0, 50], [-10, 0, 22], [-27, 0, 18.4],
+      cp([-30.4, 0, 18], 'A-Building east doors', 'Under the blue canopy, facing the plaza. Inside is a two-storey atrium with open stairs.', { stop: false }),
+      [-35, 0, 18.5], [-42, 0, 22.6],
       ...STAIR_UP,
     ],
   },
   fowler: {
-    name: 'From the Fowler Ave lot',
-    short: 'Fowler lot',
-    car: 'fowler',
+    name: 'From the Fowler Ave lot', short: 'Fowler lot', car: 'fowler',
     pts: [
-      cp([-106.8, 0, -48], 'Park in the Fowler Ave lot', 'The strip lot along Fowler. Head north to the campus gate.'),
-      [-98.5, 0, -50], [-98.5, 0, -72], [-88, 0, -75],
-      cp([-83, 0, -75], 'Fowler entrance', 'Gate in the fence beside the Fowler lot.', { stop: false }),
-      [-76.5, 0, -71], [-76.5, 0, -26],
-      cp([-70.3, 0, -26], 'A-Building west doors', 'Through the short hallway into the atrium.', { stop: false }),
-      [-62, 0, -26], [-57, 0, -26], [-49, 0, 8], [-44, 0, 22.6],
+      cp([-99.4, 0, -48], 'Park in the Fowler Ave lot', 'The long lot along Fowler. Walk north to the campus gate.'),
+      [-97.2, 0, -52], [-97.2, 0, -72], [-90, 0, -74.5],
+      cp([-84.5, 0, -74.5], 'Fowler entrance', 'Gate in the fence beside the Fowler lot.', { stop: false }),
+      [-77, 0, -71], [-76, 0, -30], [-71, 0, -26],
+      cp([-66.2, 0, -26], 'A-Building west doors', 'Through the short hallway into the atrium.', { stop: false }),
+      [-60, 0, -26], [-54, 0, -26], [-54, 0, 10], [-50, 0, 20],
       ...STAIR_UP,
     ],
   },
   gym: {
-    name: 'Rehearsal: JFK Gym',
-    short: 'JFK Gym',
-    car: 'gym',
+    name: 'Rehearsal: JFK Gym', short: 'JFK Gym', car: 'gym',
     pts: [
-      cp([55, 0, 117.3], 'Park in the Jensen Ave lot', 'Middle of the lot works best for the gym.'),
-      [55, 0, 104.8], [55, 0, 84], [-1, 0, 84],
-      cp([-1, 0, 78.2], 'South entrance', 'Same gate as the audition morning.', { stop: false }),
-      [5, 0, 60], [30, 0, 30],
-      cp([38.7, 0, 30], 'Gym west doors', 'Under the blue canopy.', { stop: false }),
-      cp([48, 0, 30], 'JFK Gym', 'Intermediate Honor Band rehearses here.', { final: true }),
+      cp([55, 0, 111.5], 'Park in the Jensen Ave lot', 'Middle of the lot works best for the gym.'),
+      [55, 0, 102], [55, 0, 81], [11, 0, 81],
+      cp([10, 0, 75], 'South entrance', 'Same gate as the audition morning.', { stop: false }),
+      [25.5, 0, 73], [27, 0, 58], [34.5, 0, 50], [34.5, 0, 32],
+      cp([38.2, 0, 30], 'Gym west doors', 'Under the blue canopy.', { stop: false }),
+      cp([46, 0, 30], 'JFK Gym', 'Intermediate Honor Band rehearses here.', { final: true }),
     ],
   },
 };
@@ -267,6 +261,7 @@ export class Walker {
     this.hold = 0; pointAt(this.path, this.s, this.pos); this.y = this.pos.y;
     const ahead = pointAt(this.path, Math.min(this.path.length, this.s + 2.6));
     if (ahead.distanceTo(this.pos) > 0.2) this.yaw = Math.atan2(-(ahead.x - this.pos.x), -(ahead.z - this.pos.z));
+    else { const back = pointAt(this.path, Math.max(0, this.s - 2.6)); if (back.distanceTo(this.pos) > 0.2) this.yaw = Math.atan2(-(this.pos.x - back.x), -(this.pos.z - back.z)); }
     this.lookYaw = this.lookPitch = 0;
     if (cp) { this.playing = false; this.showCard(cp, !!cp.final); } else this.hideCard();
     this._syncPlay();
@@ -281,12 +276,12 @@ export class Walker {
   _updateDoors(dt) {
     const k = Math.min(1, dt * 5);
     const fx = -Math.sin(this.yaw + this.lookYaw), fz = -Math.cos(this.yaw + this.lookYaw);
-    let best = null, bestD = 2.6;
+    let best = null, bestD = 1.7;
     for (const d of this.campus.doors) {
       const dx = d.centre.x - this.pos.x, dz = d.centre.z - this.pos.z, dist = Math.hypot(dx, dz);
       const same = Math.abs(d.centre.y - this.y) < 1.5;
       if (same && this.mode === 'guided' && dist < 4.2) d.target = 1;
-      if (same && this.mode === 'free' && dist < bestD && ((dx * fx + dz * fz) / (dist || 1) > 0.2 || dist < 1)) { best = d; bestD = dist; }
+      if (same && this.mode === 'free' && dist < bestD && ((dx * fx + dz * fz) / (dist || 1) > 0.5 || dist < 0.8)) { best = d; bestD = dist; }
       if (d.t !== d.target) { d.t += (d.target - d.t) * k; if (Math.abs(d.t - d.target) < 0.003) d.t = d.target; d.pivot.rotation.y = d.openAngle * d.t; }
     }
     this.nearDoor = best;
@@ -364,7 +359,10 @@ export class Walker {
       }
     }
     if (curY > F2 - 0.7) {
-      const ok = this.campus.slabs2.some((r) => x > r.x1 + 0.2 && x < r.x2 - 0.2 && z > r.z1 + 0.2 && z < r.z2 - 0.2);
+      // adjacent slabs act as one floor: every sample point around the player must land on some slab
+      const r = 0.22, S = this.campus.slabs2;
+      const on = (px, pz) => S.some((q) => px >= q.x1 - 0.02 && px <= q.x2 + 0.02 && pz >= q.z1 - 0.02 && pz <= q.z2 + 0.02);
+      const ok = on(x, z) && on(x + r, z) && on(x - r, z) && on(x, z + r) && on(x, z - r);
       return ok ? F2 : null;
     }
     return 0;

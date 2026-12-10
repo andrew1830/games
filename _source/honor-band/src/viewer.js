@@ -6,8 +6,8 @@ import { Walker, ROUTES, routePath } from './walk.js';
 
 const VIEWS = {
   campus: { pos: [-260, 230, 300], target: [10, 0, -60] },
-  arrival: { pos: [-150, 95, 210], target: [-30, 0, 40] },
-  inside: { pos: [-10, 70, 20], target: [-40, 3, -25] },
+  arrival: { pos: [-150, 100, 215], target: [-25, 0, 40] },
+  inside: { pos: [-5, 72, 25], target: [-46, 3, -22] },
   gym: { pos: [140, 80, 170], target: [40, 0, 40] },
 };
 
@@ -45,7 +45,7 @@ export class CampusViewer {
     scene.add(sun, sun.target); this.sun = sun;
     scene.add(new THREE.AmbientLight(0xffffff, 0.35));
 
-    this.campus = buildCampus(scene);
+    this.campus = buildCampus(scene, r);
 
     // route ribbons for overview
     this.routeGroup = new THREE.Group(); scene.add(this.routeGroup);
@@ -102,6 +102,7 @@ export class CampusViewer {
     const L = this.campus.labels; const fow = key === 'fowler';
     L.fowlerLot.visible = L.fowlerGate.visible = fow; L.jensenLot.visible = L.southGate.visible = !fow;
     L.rooms.visible = L.a.visible = key !== 'gym';
+    L.drive3.visible = fow; L.drive1.visible = L.drive2.visible = !fow;
     for (const o of Object.values(L)) o.element.style.display = o.visible ? '' : 'none';
   }
 
@@ -117,6 +118,7 @@ export class CampusViewer {
     this.labelRenderer.domElement.style.display = 'none';
     this.campus.groups.labels.visible = false; this.routeGroup.visible = false;
     this.campus.groups.roof.visible = true; this.campus.groups.aUpper.visible = true;
+    this.campus.fence.detail.visible = true; this.campus.fence.panel.visible = false;
     this.walker.start(key);
     requestAnimationFrame(() => this.resize());
     this.el.dispatchEvent(new CustomEvent('walkchange', { detail: true, bubbles: true }));
@@ -127,6 +129,7 @@ export class CampusViewer {
     if (this._home?.parent) this._home.parent.insertBefore(this.el, this._home.next);
     this.labelRenderer.domElement.style.display = '';
     this.campus.groups.labels.visible = true; this.routeGroup.visible = true; this.setCutaway(this.cutaway || 'none');
+    this.campus.fence.detail.visible = false; this.campus.fence.panel.visible = true;
     requestAnimationFrame(() => this.resize());
     this.el.dispatchEvent(new CustomEvent('walkchange', { detail: false, bubbles: true }));
   }

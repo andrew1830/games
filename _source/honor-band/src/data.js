@@ -11,9 +11,9 @@ export const toLatLng = (x, z) => ({
 });
 
 export const PLACES = {
-  jensenLot: { name: 'Jensen Ave parking lot (west end)', ...toLatLng(-40, 95) },
+  jensenLot: { name: 'Jensen Ave parking lot (west end)', ...toLatLng(-40, 100) },
   fowlerLot: { name: 'Fowler Ave parking lot', ...toLatLng(-98, -60) },
-  southGate: { name: 'Campus south entrance', ...toLatLng(-3, 78) },
+  southGate: { name: 'Campus south entrance', ...toLatLng(10, 75) },
   jfkGym: { name: 'JFK Gym', ...toLatLng(60, 25) },
   pac: {
     name: 'Paul Shaghoian Concert Hall',

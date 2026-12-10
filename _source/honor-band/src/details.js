@@ -158,11 +158,12 @@ export function addPicketFence(parent, runs, colliders) {
     colliders.push(sg.axis === 'x' ? { x1: sg.s, x2: sg.e, z1: sg.k - 0.05, z2: sg.k + 0.05, y1: 0, y2: 2.1 } : { x1: sg.k - 0.05, x2: sg.k + 0.05, z1: sg.s, z2: sg.e, y1: 0, y2: 2.1 });
   }
   const mm = new THREE.Matrix4();
+  const detail = new THREE.Group(); parent.add(detail);
   const pkm = new THREE.InstancedMesh(picketG, mat, pk.length);
   pk.forEach(([x, z], i) => { mm.makeTranslation(x, 0, z); pkm.setMatrixAt(i, mm); });
   const psm = new THREE.InstancedMesh(postG, mat, ps.length);
   ps.forEach(([x, z], i) => { mm.makeTranslation(x, 0, z); psm.setMatrixAt(i, mm); });
-  pkm.castShadow = false; psm.castShadow = true; parent.add(pkm, psm);
+  pkm.castShadow = false; psm.castShadow = true; detail.add(pkm, psm);
   const railG = new THREE.BoxGeometry(1, 0.04, 0.04);
   const rm = new THREE.InstancedMesh(railG, mat, rails.length);
   rails.forEach(({ sg, y }, i) => {
@@ -171,8 +172,20 @@ export function addPicketFence(parent, runs, colliders) {
     else mm.compose(new THREE.Vector3(sg.k, y, c), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3(L, 1, 1));
     rm.setMatrixAt(i, mm);
   });
-  parent.add(rm);
-
+  detail.add(rm);
+  // distant version: one textured panel per run so thin pickets do not shimmer from far away
+  const panel = new THREE.Group(); parent.add(panel);
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(21,24,27,1)'; for (let x = 0; x < 64; x += 8) g.fillRect(x, 4, 2, 60); g.fillRect(0, 2, 64, 3); g.fillRect(0, 10, 64, 2); g.fillRect(0, 60, 64, 3);
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  for (const sg of segs) {
+    const L = sg.e - sg.s; if (L < 0.1) continue;
+    const t = tex.clone(); t.needsUpdate = true; t.repeat.set(L / (0.115 * 8), 1);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(L, 2.05), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    m.renderOrder = 4; m.position.y = 1.03;
+    if (sg.axis === 'x') m.position.set((sg.s + sg.e) / 2, 1.03, sg.k); else { m.position.set(sg.k, 1.03, (sg.s + sg.e) / 2); m.rotation.y = Math.PI / 2; }
+    panel.add(m);
+  }
   function addGate(r, s, e) {
     // two swing leaves, standing open toward campus
     const w = (e - s) / 2;
@@ -191,6 +204,7 @@ export function addPicketFence(parent, runs, colliders) {
       parent.add(g);
     }
   }
+  return { detail, panel };
 }
 
 // ---------- facade helpers ----------
