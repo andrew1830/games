@@ -78,8 +78,8 @@ function buildHand(side, skin, sleeve) {
   // side: 'R' (thumb at -x) or 'L' (thumb at +x)
   const s = side === 'R' ? -1 : 1; // thumb side
   const g = new THREE.Group();
-  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.078, 0.027, 0.088, 3, 0.012), skin);
-  palm.position.set(0, 0, -0.046); g.add(palm);
+  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.076, 0.024, 0.084, 4, 0.0115), skin);
+  palm.position.set(0, -0.002, -0.046); g.add(palm);
   const arm = new THREE.Group(); arm.position.z = 0.004; g.add(arm);
   const wj = new THREE.Mesh(new THREE.SphereGeometry(0.026, 18, 12), skin); wj.scale.set(1.25, 0.8, 1); g.add(wj);
   const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.027, 0.05, 20), skin);
@@ -95,12 +95,13 @@ function buildHand(side, skin, sleeve) {
     [-0.03, 0.044, 0.038, 0.0083, -0.088], [-0.052, 0.034, 0.03, 0.0074, -0.08],
   ];
   const fingers = spec.map(([x, L1, L2, r, z]) => {
-    const p1 = new THREE.Group(); p1.position.set(x * s, 0, z); g.add(p1);
+    const p1 = new THREE.Group(); p1.position.set(x * s, 0.004, z); g.add(p1);
     const m1 = new THREE.Mesh(seg(r, L1), skin); p1.add(m1);
-    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 12, 10), skin); p1.add(knuckle);
-    const p2 = new THREE.Group(); p2.position.z = -L1; p1.add(p2);
+    const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * 1.22, 14, 10), skin); knuckle.position.y = 0.0015; p1.add(knuckle);
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(r * 1.02, 12, 8), skin);
+    const p2 = new THREE.Group(); p2.position.z = -L1; p1.add(p2); p2.add(joint);
     const m2 = new THREE.Mesh(seg(r * 0.94, L2), skin); p2.add(m2);
-    return { p1, p2, L1, L2, base: new THREE.Vector3(x * s, 0, z), a1: 0, a2: 0 };
+    return { p1, p2, L1, L2, base: new THREE.Vector3(x * s, 0.004, z), a1: 0, a2: 0 };
   });
   const t1 = new THREE.Group(); t1.position.set(0.036 * s, -0.008, -0.022); g.add(t1);
   t1.add(new THREE.Mesh(seg(0.0098, 0.036), skin));
@@ -139,6 +140,15 @@ export class FluteView {
 
     this.blend = 0; this.target = 0; this.aspect = 1.6; this.fingering = null; this.t = 0;
     this.sway = new THREE.Vector2(); this._lastYaw = null;
+    this.carryCfg = {
+      crown: [-0.66, 0.66, -0.2],   // direction from the hand to the crown, in view space (45 degrees up-left)
+      elbow: [0.3, -0.9, 0.6],      // rough direction from the wrist back to the elbow (down and back)
+      grip: [0.6, -0.62], gripTall: [0.48, -0.6], depth: 0.42,
+      G: [0, -0.022, -0.06],        // where the rod sits inside the fist (hand coords)
+      gripAt: 0.36,                 // distance from the crown to the hand along the flute
+      fist: [[-1.45, -1.75], [-1.5, -1.8], [-1.5, -1.8], [-1.45, -1.75]],
+      thumb: [[0.9, -0.4, 0], [-0.9, 0, 0]],     // wraps across the front of the fist
+    };
     this._buildPoses();
   }
 
@@ -172,14 +182,15 @@ export class FluteView {
     this.playThumbR = [V(-0.3, 0.0, -0.8), V(-0.6, 0, 0)];
     this.playArmL = V(0.95, 0.75, 0); this.playArmR = V(-0.2, 0.75, 0);
 
-    // ---- carrying: right fist at the lower right, flute angled up and in
-    const hz = V(0.3, -0.5, 1).normalize();                    // toward the elbow
-    let hy = V(0, 1, 0.35); hy.sub(hz.clone().multiplyScalar(hy.dot(hz))).normalize();   // back of the hand faces up
-    hy.applyQuaternion(new THREE.Quaternion().setFromAxisAngle(hz, -0.32));            // roll: crown rises a little to the left
-    const hx = new THREE.Vector3().crossVectors(hy, hz);
+    // ---- carrying: an upright right fist at the lower right, flute rising up and left at ~45 degrees.
+    // The rod runs along the knuckle line (hand x); the crown comes out on the thumb side.
+    const C = this.carryCfg;
+    const hx = V(...C.crown).normalize().negate();                       // hand +x = pinky side = toward the foot
+    const z0 = V(...C.elbow); const hz = z0.sub(hx.clone().multiplyScalar(z0.dot(hx))).normalize();
+    const hy = new THREE.Vector3().crossVectors(hz, hx);                 // back of the hand
     const handQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hy, hz));
-    const grip = tall ? P(0.5, -0.66, 0.42) : P(0.62, -0.72, 0.42);
-    const G = V(0, -0.024, -0.068), gripAt = 0.3;
+    const grip = tall ? P(C.gripTall[0], C.gripTall[1], C.depth) : P(C.grip[0], C.grip[1], C.depth);
+    const G = V(...C.G), gripAt = C.gripAt;
     this.carryFlute = { pos: grip.clone().sub(hx.clone().multiplyScalar(gripAt)), q: handQ };
     this.carryR = { pos: V(gripAt, 0, 0).sub(G), q: new THREE.Quaternion() };
     this.carryL = { pos: this.playL.pos.clone().add(V(0, -0.45, 0.2)), q: lq };
@@ -221,7 +232,7 @@ export class FluteView {
     this.rig.rotation.z = -this.sway.x * 1.4;
 
     // fingers: fist when carrying, keys when playing
-    const fist = [-1.55, -1.7];
+    const FI = this.carryCfg.fist;
     const f = this.fingering;
     const pose = (hand, list, pinky, pressedArr, off) => {
       hand.fingers.forEach((fg, i) => {
@@ -229,6 +240,7 @@ export class FluteView {
         if (i < 3) { const tg = list[i]; pa = solveFinger(fg, (pressedArr ? pressedArr[off + i] : 0) ? tg.down : tg.up); }
         else pa = solveFinger(fg, pinky);
         const kk = Math.min(1, dt * 22);
+        const fist = hand === this.R ? FI[i] : [-1.5, -1.7];
         fg.a1 += (THREE.MathUtils.lerp(fist[0], pa[0], b) - fg.a1) * kk;
         fg.a2 += (THREE.MathUtils.lerp(fist[1], pa[1], b) - fg.a2) * kk;
         fg.p1.rotation.x = fg.a1; fg.p2.rotation.x = fg.a2;
@@ -240,7 +252,7 @@ export class FluteView {
       hand.thumb.t1.rotation.set(...play[0].clone().lerp(carry[0], 1 - b).toArray());
       hand.thumb.t2.rotation.set(...play[1].clone().lerp(carry[1], 1 - b).toArray());
     };
-    thumb(this.R, this.playThumbR, [V(-1.25, 0, 0.55), V(-0.7, 0, 0)]);
+    thumb(this.R, this.playThumbR, [V(...this.carryCfg.thumb[0]), V(...this.carryCfg.thumb[1])]);
     this.R.arm.rotation.set(...this.playArmR.clone().multiplyScalar(b).toArray());
     this.L.arm.rotation.set(...this.playArmL.toArray());
     thumb(this.L, this.playThumbL, [V(-0.4, 0, 0.5), V(-0.5, 0, 0)]);
@@ -257,7 +269,32 @@ export class FluteView {
 // A small flute voice: soft harmonics, breath noise, delayed vibrato and a
 // classroom-sized reverb. Monophonic with legato glides, like the real thing.
 // ---------------------------------------------------------------------------
+// a quarter second of silence as a WAV, used to switch iPhones into media playback
+function silentWavUrl() {
+  const n = 2000, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, str) => [...str].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+
 export class FluteSynth {
+  // Call from inside a tap or key handler. iOS only allows sound to start there, and
+  // mutes Web Audio when the ringer switch is on silent unless the page is playing media.
+  unlock() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* older Safari */ }
+    if (!this.ensure()) return;
+    try { const src = this.ctx.createBufferSource(); src.buffer = this.ctx.createBuffer(1, 1, 22050); src.connect(this.ctx.destination); src.start(0); } catch (e) { /* ignore */ }
+    if (!this.media) {
+      const a = document.createElement('audio'); a.src = silentWavUrl(); a.loop = true; a.setAttribute('playsinline', ''); a.preload = 'auto';
+      a.setAttribute('x-webkit-airplay', 'deny'); this.media = a;
+    }
+    if (this.media.paused) this.media.play().catch(() => {});
+  }
+  release() { if (this.media && !this.media.paused) this.media.pause(); }
+  state() { return this.ctx ? this.ctx.state : 'none'; }
+  level() { if (!this.meter) return 0; const d = new Float32Array(this.meter.fftSize); this.meter.getFloatTimeDomainData(d); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x)); return m; }
   ensure() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
@@ -265,6 +302,8 @@ export class FluteSynth {
       const out = ctx.createGain(); out.gain.value = 0.55;
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3;
       out.connect(comp).connect(ctx.destination);
+      this.meter = ctx.createAnalyser(); this.meter.fftSize = 1024; comp.connect(this.meter);
+      ctx.onstatechange = () => this.onstate?.(ctx.state);
       const conv = ctx.createConvolver(); conv.buffer = this._impulse(1.5, 3); const wet = ctx.createGain(); wet.gain.value = 0.26;
       conv.connect(wet).connect(out);
       const bus = ctx.createGain(); bus.connect(out); bus.connect(conv);

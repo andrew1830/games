@@ -131,7 +131,7 @@ export class Walker {
       <button class="hud-flute" data-act="flute" hidden><span>Play flute</span><kbd>P</kbd></button>
       <div class="hud-pads" hidden>
         <div class="hud-pads-head">
-          <div class="hud-pads-t"><b class="hud-pads-room"></b><span class="hud-pads-hint"></span></div>
+          <div class="hud-pads-t"><b class="hud-pads-room"></b><span class="hud-pads-hint"></span><span class="hud-sound" role="status"></span></div>
           <div class="hud-pads-acts">
             <button class="hud-btn" data-act="scale">Play the scale</button>
             <button class="hud-btn hud-oct" data-act="octave" aria-pressed="false">Octave up</button>
@@ -183,7 +183,7 @@ export class Walker {
     const c = this.el;
     let drag = null;
     c.addEventListener('pointerdown', (e) => {
-      if (!this.active || e.target.closest('.hud-bottom,.hud-top,.hud-card,.hud-map,.hud-joy,.hud-door')) return;
+      if (!this.active || e.target.closest('.hud-bottom,.hud-top,.hud-card,.hud-map,.hud-joy,.hud-door,.hud-flute,.hud-pads')) return;
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; c.setPointerCapture?.(e.pointerId);
     });
     c.addEventListener('pointermove', (e) => {
@@ -202,7 +202,7 @@ export class Walker {
         if (k === 'shift') { this.shift = true; this._repitch(); return; }
         if (k === 'escape' || k === 'p') { this.stopFlute(); e.preventDefault(); return; }
         const i = 'asdfghjk'.indexOf(k) >= 0 ? 'asdfghjk'.indexOf(k) : '12345678'.indexOf(k);
-        if (i >= 0 && k.length === 1) { if (!e.repeat) this._press(k, i); e.preventDefault(); }
+        if (i >= 0 && k.length === 1) { if (!e.repeat) { this.synth.unlock(); this._press(k, i); this._soundStatus(); } e.preventDefault(); }
         return;
       }
       if (k === 'p' && this.room) { this.startFlute(); return; }
@@ -223,7 +223,11 @@ export class Walker {
     // note pads: hold to play, slide across to change notes
     const pads = this.$('.hud-pads-row'); let padPtr = null;
     const padAt = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('.hud-pad');
-    pads.addEventListener('pointerdown', (e) => { const p = e.target.closest('.hud-pad'); if (!p) return; padPtr = e.pointerId; pads.setPointerCapture(e.pointerId); this._press('pad', +p.dataset.note); e.preventDefault(); });
+    const unlock = () => { if (this.flutePlaying) { this.synth.unlock(); this._soundStatus(); } };
+    const panel = this.$('.hud-pads');
+    ['touchend', 'pointerup', 'click', 'keydown'].forEach((ev) => panel.addEventListener(ev, unlock, { passive: true }));
+    pads.addEventListener('touchstart', unlock, { passive: true });
+    pads.addEventListener('pointerdown', (e) => { unlock(); const p = e.target.closest('.hud-pad'); if (!p) return; padPtr = e.pointerId; pads.setPointerCapture(e.pointerId); this._press('pad', +p.dataset.note); e.preventDefault(); });
     pads.addEventListener('pointermove', (e) => { if (e.pointerId !== padPtr) return; const p = padAt(e); if (p && +p.dataset.note !== this._padNote) this._press('pad', +p.dataset.note); });
     const padEnd = (e) => { if (e.pointerId !== padPtr) return; padPtr = null; this._release('pad'); };
     pads.addEventListener('pointerup', padEnd); pads.addEventListener('pointercancel', padEnd);
@@ -507,7 +511,8 @@ export class Walker {
   }
   startFlute() {
     if (!this.room || this.flutePlaying) return;
-    this.synth.ensure();              // audio must start from a tap or key press
+    this.synth.unlock();              // audio must start from a tap or key press
+    this.synth.onstate = () => this._soundStatus();
     this.flutePlaying = true; this.playing = false; this.hold = 0; this.hideCard(); this._syncPlay();
     this.keys.clear(); this.joy = { x: 0, y: 0 };
     this.hud.classList.add('is-playing'); this.$('.hud-pads').hidden = false;
@@ -516,10 +521,19 @@ export class Walker {
       ? 'Hold a note to play it. Slide across to change notes.'
       : 'Hold A to K (or 1 to 8) to play. Shift plays an octave up. P or Esc to stop.';
     this.fp.setPlaying(true); this.fp.setFingering(null);
+    this._soundStatus(); setTimeout(() => this._soundStatus(), 400);
+  }
+  _soundStatus() {
+    const el = this.$('.hud-sound'); if (!el) return;
+    const st = this.synth.state(), ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    el.dataset.state = st;
+    el.textContent = st === 'running'
+      ? (ios ? 'Sound on. Nothing? Turn the volume up and check the silent switch.' : 'Sound on. Nothing? Turn the volume up.')
+      : st === 'none' ? 'This browser can\'t make sound.' : 'Tap a note to turn the sound on.';
   }
   stopFlute() {
     if (!this.flutePlaying) return;
-    this._stopScale(); this.held = []; this._padNote = null; this.synth.noteOff(); this._litPad(-1);
+    this._stopScale(); this.held = []; this._padNote = null; this.synth.noteOff(); this.synth.release(); this._litPad(-1);
     this.flutePlaying = false; this.hud.classList.remove('is-playing'); this.$('.hud-pads').hidden = true;
     this.fp.setPlaying(false); this.fp.setFingering(null);
   }

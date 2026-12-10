@@ -195,7 +195,9 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 40px; }
 .hud-pads { position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); background: rgba(22,32,42,.84); border-radius: 16px; padding: 12px; backdrop-filter: blur(8px); border-top: 4px solid var(--amber); }
 .hud-pads-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
 .hud-pads-t b { font: 800 18px var(--display); display: block; }
-.hud-pads-t span { font-size: 13px; color: #c8d2db; }
+.hud-pads-t span { font-size: 13px; color: #c8d2db; display: block; }
+.hud-sound { margin-top: 2px; font-weight: 700; color: var(--amber) !important; }
+.hud-sound[data-state='running'] { color: #9fe0b0 !important; font-weight: 400; }
 .hud-pads-acts { display: flex; gap: 8px; }
 .hud-oct[aria-pressed='true'] { background: var(--amber); color: var(--ink); }
 .hud-done { background: #fff; color: var(--ink); }
