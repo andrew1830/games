@@ -237,6 +237,7 @@ export function buildGround(scene, renderer) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(r.x2 - r.x1, r.z2 - r.z1), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0, polygonOffset: !!offset, polygonOffsetFactor: offset || 0, polygonOffsetUnits: offset || 0 }));
     m.rotation.x = -Math.PI / 2; m.position.set((r.x1 + r.x2) / 2, y, (r.z1 + r.z2) / 2); m.receiveShadow = true; scene.add(m); return m;
   };
-  mk(outer, tOuter, -0.05, 0);
-  mk(core, tCore, 0, -2);
+  const mOuter = mk(outer, tOuter, -0.05, 0);
+  const mCore = mk(core, tCore, 0, -2);
+  return { outer: mOuter, core: mCore, coreRect: core, outerRect: outer };
 }

@@ -24,7 +24,8 @@ export const AB = {
 const H = 9.4;
 
 export function buildCampus(scene, renderer) {
-  buildGround(scene, renderer);
+  const ground = buildGround(scene, renderer);
+  const furniture = { chairs: [], patio: [], fallback: [] };
   const M = {};
   const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
   M.white = std(0xeef1f3, { roughness: 0.6, emissive: 0x3c4046, emissiveIntensity: 0.6 });
@@ -266,9 +267,16 @@ export function buildCampus(scene, renderer) {
     room(A.ER[0], z1, A.ER[1], z1 + 18.4, 0, 'W', z1 + 9.2, n, rest.join(' '), 'dark');
   });
   const c206 = roomCentres.A206, c207 = roomCentres.A207;
-  for (let i = 0; i < 6; i++) musicStand(c206.x - 2.5 + (i % 3) * 2, F2, c206.z - 2.5 + Math.floor(i / 3) * 3.5);
+  for (let i = 0; i < 6; i++) {
+    const sx = c206.x - 2.5 + (i % 3) * 2, sz = c206.z - 2.5 + Math.floor(i / 3) * 3.5;
+    musicStand(sx, F2, sz);
+    furniture.chairs.push({ x: sx + 0.85, y: F2, z: sz, face: -1 }); // seated players face the stand (west)
+  }
   box(c207.x + 2, F2, c207.z - 2, c207.x + 2.8, F2 + 0.75, c207.z + 2, M.wood, { parent: groups.aUpper });
-  for (const dz of [-1.2, 0, 1.2]) box(c207.x + 3.2, F2, c207.z + dz - 0.22, c207.x + 3.6, F2 + 0.9, c207.z + dz + 0.22, M.chair, { parent: groups.aUpper });
+  for (const dz of [-1.2, 0, 1.2]) {
+    furniture.fallback.push(box(c207.x + 3.2, F2, c207.z + dz - 0.22, c207.x + 3.6, F2 + 0.9, c207.z + dz + 0.22, M.chair, { parent: groups.aUpper }));
+    furniture.chairs.push({ x: c207.x + 3.4, y: F2, z: c207.z + dz, face: -1 }); // judges face the student (west)
+  }
   musicStand(c207.x - 1.5, F2, c207.z);
   for (const [x, z] of [[-50, -50], [-47, -40], [-50, 0], [-49, 12], [-60, 32], [-40, 40]]) box(x - 1.4, 0.06, z - 0.45, x + 1.4, 0.48, z + 0.45, M.teal, { parent: groups.aShell });
   for (const x of [A.WB[0] - 1, A.EB[1] + 1]) box(x - 0.15, F2 - 0.33, -68, x + 0.15, F2 - 0.31, 20, M.light, { parent: groups.aUpper, cast: false });
@@ -442,6 +450,7 @@ export function buildCampus(scene, renderer) {
   function patioTable(x, z) {
     box(x - 0.05, 0, z - 0.05, x + 0.05, 2.3, z + 0.05, M.frame, {});
     const top = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.05, 16), M.alu); top.position.set(x, 0.75, z); root.add(top);
+    furniture.fallback.push(top); furniture.patio.push({ x, z });
     const um = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.45, 8, 1, true), M.umbrella); um.position.set(x, 2.35, z); um.castShadow = true; root.add(um);
     colliders.push({ x1: x - 0.6, x2: x + 0.6, z1: z - 0.6, z2: z + 0.6, y1: 0, y2: 1 });
   }
@@ -599,7 +608,7 @@ export function buildCampus(scene, renderer) {
 
   root.traverse((o) => { if (o.isMesh && (o.material === M.glass || o.material === M.glassIn)) o.renderOrder = o.material === M.glass ? 1 : 2; });
   return {
-    root, groups, colliders, footprints, slabs2, yourCars, roomCentres, labels, doors, fence,
+    root, groups, colliders, footprints, slabs2, yourCars, roomCentres, labels, doors, fence, ground, furniture, materials: M,
     stairs: [AB.stairS, AB.stairN],
     bounds: { x1: -200, x2: 200, z1: -500, z2: 200 },
   };

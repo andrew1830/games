@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { upgradeScene } from './assets.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { buildCampus } from './campus.js';
@@ -36,14 +37,14 @@ export class CampusViewer {
     });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), this.skyMat); this.sky.renderOrder = -10; this.sky.frustumCulled = false; scene.add(this.sky);
 
-    const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x8d8466, 1.35); scene.add(hemi);
+    const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x8d8466, 1.35); scene.add(hemi); this.hemi = hemi;
     const sun = new THREE.DirectionalLight(0xffe2bf, 2.1);
     sun.position.set(160, 70, 110); sun.target.position.set(0, 0, -40);
     sun.castShadow = true; sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
     Object.assign(sun.shadow.camera, { left: -260, right: 260, top: 260, bottom: -260, near: 10, far: 700 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.6;
     scene.add(sun, sun.target); this.sun = sun;
-    scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+    this.amb = new THREE.AmbientLight(0xffffff, 0.35); scene.add(this.amb);
 
     this.campus = buildCampus(scene, r);
 
@@ -67,6 +68,7 @@ export class CampusViewer {
 
     this.walker = new Walker({ scene, camera: this.fpCamera, campus: this.campus, el, onExit: () => this.exitWalk() });
     this.walker.fp.init(r);
+    this.assetsReady = upgradeScene(this);
 
     this.clock = new THREE.Clock();
     this._tween = null; this.mode = 'overview';
@@ -112,6 +114,18 @@ export class CampusViewer {
     this.fog = on;
     if (on) { this.scene.fog = new THREE.Fog(0xd5dbe0, 8, 160); this.skyMat.uniforms.top.value.set(0xc4ccd3); this.skyMat.uniforms.mid.value.set(0xd5dbe0); this.skyMat.uniforms.bottom.value.set(0xd8dde1); this.sun.intensity = 0.6; }
     else { this.scene.fog = null; this.skyMat.uniforms.top.value.set(0x7fa6cf); this.skyMat.uniforms.mid.value.set(0xc9d6e2); this.skyMat.uniforms.bottom.value.set(0xf1d9bd); this.sun.intensity = 2.1; }
+    this.applySky();
+  }
+
+  // photo sky when it has loaded and the morning is clear; the plain gradient dome otherwise
+  applySky() {
+    const photo = !!this.skyTex && !this.fog;
+    this.scene.background = photo ? this.skyTex : null;
+    this.sky.visible = !photo;
+    if (this.envTex) {
+      this.scene.environmentIntensity = this.fog ? 0.3 : 0.55;
+      this.hemi.intensity = this.fog ? 1.3 : 1.2; this.amb.intensity = this.fog ? 0.32 : 0.28;
+    }
   }
 
   startWalk(key) {
