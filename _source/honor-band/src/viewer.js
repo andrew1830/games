@@ -66,6 +66,7 @@ export class CampusViewer {
     this.setView('arrival', true);
 
     this.walker = new Walker({ scene, camera: this.fpCamera, campus: this.campus, el, onExit: () => this.exitWalk() });
+    this.walker.fp.init(r);
 
     this.clock = new THREE.Clock();
     this._tween = null; this.mode = 'overview';
@@ -80,6 +81,7 @@ export class CampusViewer {
     const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h) return;
     this.renderer.setSize(w, h); this.labelRenderer.setSize(w, h);
     for (const c of [this.camera, this.fpCamera]) { c.aspect = w / h; c.updateProjectionMatrix(); }
+    this.walker?.fp.setAspect(w / h);
   }
 
   setView(name, instant) {
@@ -141,6 +143,7 @@ export class CampusViewer {
       this.walker.update(dt, t);
       this.sky.position.copy(this.fpCamera.position);
       this.renderer.render(this.scene, this.fpCamera);
+      this.walker.renderOverlay(this.renderer);
       return;
     }
     if (this._tween) {

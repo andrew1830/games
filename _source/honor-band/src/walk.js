@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { F2, EYE } from './campus.js';
+import { FluteView, FluteSynth, NOTES, midiHz } from './flute.js';
 
 // ---------------- routes ----------------
 const cp = (p, title, text, o = {}) => ({ p, cp: { title, text, stop: true, ...o } });
@@ -7,11 +8,11 @@ const STAIR_UP = [
   [-46.5, 0, 22.6], [-46.5, 0, 21], [-46.5, F2, 9], [-46.5, F2, 8], [-43.4, F2, 8], [-42.4, F2, 6],
   cp([-42.4, F2, -20.5], 'Passing A207', 'This is the audition room. Warm up first: A206 is the next door north.', { stop: false }),
   [-42.4, F2, -33.25], [-40.8, F2, -33.25],
-  cp([-36, F2, -33.25], 'Warm up in A206', 'MS Flute warm-up room. Stay here until about 7:55.'),
+  cp([-36, F2, -33.25], 'Warm up in A206', 'MS Flute warm-up room. Stay here until about 7:55. Tap Play flute to warm up.'),
   [-40.8, F2, -33.25], [-42.4, F2, -31],
   cp([-43.2, F2, -25.6], 'Wait outside A207', 'Ella is second in line. Wait here until 1 to 2 students before 8:05.'),
   [-40.8, F2, -22.75],
-  cp([-36, F2, -22.75], 'Audition in A207', 'MS Flute audition room. Timed. Being stopped early is normal.', { final: true }),
+  cp([-36, F2, -22.75], 'Audition in A207', 'MS Flute audition room. Timed. Being stopped early is normal. Tap Play flute to try the room.', { final: true }),
 ];
 
 export const ROUTES = {
@@ -92,6 +93,8 @@ export class Walker {
     this.pos = new THREE.Vector3(); this.y = 0; this.s = 0; this.hold = 0; this.passed = new Set();
     this.keys = new Set(); this.joy = { x: 0, y: 0 }; this.dist = 0;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.fp = new FluteView(); this.synth = new FluteSynth(); this.flutePlaying = false; this.room = null;
+    this.held = []; this.octUp = false; this.shift = false; this._scaleTimer = null;
     this._buildMarkers(); this._buildHud(); this._bindInput();
   }
 
@@ -125,6 +128,18 @@ export class Walker {
       <div class="hud-floor"></div>
       <div class="hud-joy" aria-hidden="true"><div class="hud-joy-knob"></div></div>
       <button class="hud-door" data-act="door" hidden><span>Open door</span><kbd>E</kbd></button>
+      <button class="hud-flute" data-act="flute" hidden><span>Play flute</span><kbd>P</kbd></button>
+      <div class="hud-pads" hidden>
+        <div class="hud-pads-head">
+          <div class="hud-pads-t"><b class="hud-pads-room"></b><span class="hud-pads-hint"></span></div>
+          <div class="hud-pads-acts">
+            <button class="hud-btn" data-act="scale">Play the scale</button>
+            <button class="hud-btn hud-oct" data-act="octave" aria-pressed="false">Octave up</button>
+            <button class="hud-btn hud-done" data-act="flute-stop">Done</button>
+          </div>
+        </div>
+        <div class="hud-pads-row">${NOTES.map((n, i) => `<button class="hud-pad" data-note="${i}"><b>${n.name}</b><kbd>${'ASDFGHJK'[i]}</kbd></button>`).join('')}</div>
+      </div>
       <div class="hud-bottom">
         <div class="hud-progress"><div class="hud-progress-fill"></div><div class="hud-progress-cps"></div></div>
         <div class="hud-controls">
@@ -151,6 +166,10 @@ export class Walker {
       if (a === 'next') this.skipNext();
       if (a === 'prev') this.skipPrev();
       if (a === 'door') this.toggleDoor();
+      if (a === 'flute') this.startFlute();
+      if (a === 'flute-stop') this.stopFlute();
+      if (a === 'scale') this.playScale();
+      if (a === 'octave') { this.octUp = !this.octUp; b.setAttribute('aria-pressed', String(this.octUp)); this._repitch(); }
       if (a === 'speed') { this.speedMul = this.speedMul >= 3 ? 1 : this.speedMul + 1; b.textContent = `Speed ${this.speedMul}×`; }
       if (a === 'guided' || a === 'free') this.setMode(a);
       if (a === 'continue') { this.hideCard(); this.hold = 0; this.playing = true; this._syncPlay(); }
@@ -179,6 +198,14 @@ export class Walker {
     addEventListener('keydown', (e) => {
       if (!this.active) return;
       const k = e.key.toLowerCase();
+      if (this.flutePlaying) {
+        if (k === 'shift') { this.shift = true; this._repitch(); return; }
+        if (k === 'escape' || k === 'p') { this.stopFlute(); e.preventDefault(); return; }
+        const i = 'asdfghjk'.indexOf(k) >= 0 ? 'asdfghjk'.indexOf(k) : '12345678'.indexOf(k);
+        if (i >= 0 && k.length === 1) { if (!e.repeat) this._press(k, i); e.preventDefault(); }
+        return;
+      }
+      if (k === 'p' && this.room) { this.startFlute(); return; }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
         this.keys.add(k); if (this.mode === 'guided' && k !== 'shift') this.setMode('free'); e.preventDefault();
       }
@@ -188,7 +215,19 @@ export class Walker {
       if (k === 'b') this.skipPrev();
       if (k === 'e' || k === 'f') this.toggleDoor();
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase(); this.keys.delete(k);
+      if (k === 'shift' && this.shift) { this.shift = false; this._repitch(); }
+      if (this.flutePlaying) this._release(k);
+    });
+    // note pads: hold to play, slide across to change notes
+    const pads = this.$('.hud-pads-row'); let padPtr = null;
+    const padAt = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest('.hud-pad');
+    pads.addEventListener('pointerdown', (e) => { const p = e.target.closest('.hud-pad'); if (!p) return; padPtr = e.pointerId; pads.setPointerCapture(e.pointerId); this._press('pad', +p.dataset.note); e.preventDefault(); });
+    pads.addEventListener('pointermove', (e) => { if (e.pointerId !== padPtr) return; const p = padAt(e); if (p && +p.dataset.note !== this._padNote) this._press('pad', +p.dataset.note); });
+    const padEnd = (e) => { if (e.pointerId !== padPtr) return; padPtr = null; this._release('pad'); };
+    pads.addEventListener('pointerup', padEnd); pads.addEventListener('pointercancel', padEnd);
+    pads.addEventListener('contextmenu', (e) => e.preventDefault());
     // progress bar: click or drag to scrub
     const bar = this.$('.hud-progress'); let scrub = false;
     const seek = (e) => { const r = bar.getBoundingClientRect(); const f = THREE.MathUtils.clamp((e.clientX - r.left) / r.width, 0, 1); this.jumpTo(f * this.path.length); };
@@ -223,11 +262,12 @@ export class Walker {
   }
 
   stop() {
-    this.active = false; this.hud.hidden = true; this.markers.visible = false; this.hideCard();
+    this.stopFlute(); this.active = false; this.hud.hidden = true; this.markers.visible = false; this.hideCard();
     this.onExit?.();
   }
 
   restart() {
+    this.stopFlute();
     for (const d of this.campus.doors) { d.target = 0; d.t = 0; d.pivot.rotation.y = 0; }
     this.s = 0; this.hold = 0; this.passed.clear(); this.playing = true; this.lookYaw = 0; this.lookPitch = 0; this.dist = 0;
     pointAt(this.path, 0, this.pos); this.y = this.pos.y;
@@ -255,6 +295,7 @@ export class Walker {
     this.jumpTo(prev.s, prev);
   }
   jumpTo(s, cp) {
+    this.stopFlute();
     if (this.mode === 'free') this.setMode('guided');
     this.s = THREE.MathUtils.clamp(s, 0, this.path.length);
     this.passed = new Set(this.path.cps.filter((c) => c.s <= this.s + 0.01).map((c) => c.s));
@@ -267,7 +308,12 @@ export class Walker {
     this._syncPlay();
   }
   toggleDoor() {
-    const d = this.nearDoor; if (!d) return;
+    let d = this.nearDoor;
+    if (!d) { // fall back to the closest door within reach, whichever way you face
+      let bd = 3;
+      for (const o of this.campus.doors) { const dd = Math.hypot(o.centre.x - this.pos.x, o.centre.z - this.pos.z); if (dd < bd && Math.abs(o.centre.y - this.y) < 1.5) { bd = dd; d = o; } }
+    }
+    if (!d) return;
     const to = d.target ? 0 : 1;
     if (!to && Math.hypot(d.centre.x - this.pos.x, d.centre.z - this.pos.z) < 0.7) return; // standing in the doorway
     const group = d.kind === 'glass' ? this.campus.doors.filter((o) => o.kind === 'glass' && o.centre.distanceTo(d.centre) < 2.6) : [d];
@@ -276,17 +322,21 @@ export class Walker {
   _updateDoors(dt) {
     const k = Math.min(1, dt * 5);
     const fx = -Math.sin(this.yaw + this.lookYaw), fz = -Math.cos(this.yaw + this.lookYaw);
-    let best = null, bestD = 1.4;
+    let best = null, bestScore = Infinity;
     for (const d of this.campus.doors) {
       const dx = d.centre.x - this.pos.x, dz = d.centre.z - this.pos.z, dist = Math.hypot(dx, dz);
       const same = Math.abs(d.centre.y - this.y) < 1.5;
       if (same && this.mode === 'guided' && dist < 4.2) d.target = 1;
-      if (same && this.mode === 'free' && dist < bestD && ((dx * fx + dz * fz) / (dist || 1) > 0.6 || dist < 0.7)) { best = d; bestD = dist; }
+      if (same && this.mode === 'free' && dist < 2.8) {
+        // generous reach: anything ahead within ~2.8 m, or any door within 1.4 m; prefer what you're looking at
+        const facing = (dx * fx + dz * fz) / (dist || 1);
+        if (facing > 0.1 || dist < 1.4) { const score = dist * (1.6 - facing); if (score < bestScore) { best = d; bestScore = score; } }
+      }
       if (d.t !== d.target) { d.t += (d.target - d.t) * k; if (Math.abs(d.t - d.target) < 0.003) d.t = d.target; d.pivot.rotation.y = d.openAngle * d.t; }
     }
     this.nearDoor = best;
     const btn = this.$('.hud-door');
-    if (best && this.mode === 'free') { btn.hidden = false; btn.querySelector('span').textContent = `${best.target ? 'Close' : 'Open'} ${best.name && best.kind === 'room' ? best.name : 'door'}`; }
+    if (best && this.mode === 'free' && !this.flutePlaying) { btn.hidden = false; btn.querySelector('span').textContent = `${best.target ? 'Close' : 'Open'} ${best.name && best.kind === 'room' ? best.name : 'door'}`; }
     else btn.hidden = true;
   }
 
@@ -313,6 +363,7 @@ export class Walker {
     this.$('.hud-card-actions').innerHTML = final
       ? `<p class="hud-card-meta">About ${Math.round(this.path.length)} m, roughly ${Math.max(1, Math.round(mins))} min at a normal walking pace.</p><button class="btn btn-amber" data-act="again">Walk it again</button><button class="btn btn-ghost" data-act="exit">Back to the map</button>`
       : `<button class="btn btn-amber" data-act="continue">Continue</button>`;
+    if (/A20[67]/.test(c.title)) this.$('.hud-card-actions').insertAdjacentHTML('afterbegin', '<button class="btn btn-ink" data-act="flute">Play flute</button>');
   }
   hideCard() { this.$('.hud-card').hidden = true; }
 
@@ -383,7 +434,8 @@ export class Walker {
     const path = this.path;
     let moved = 0;
     if (this.mode === 'guided') {
-      if (this.hold > 0) { this.hold -= dt; if (this.hold <= 0) { this.hideCard(); } }
+      if (this.flutePlaying) { /* standing still to play */ }
+      else if (this.hold > 0) { this.hold -= dt; if (this.hold <= 0) { this.hideCard(); } }
       else if (this.playing) {
         const s0 = this.s; this.s = Math.min(path.length, this.s + 1.35 * this.speedMul * dt); moved = this.s - s0;
         for (const c of path.cps) {
@@ -413,6 +465,7 @@ export class Walker {
       if (K.has('a')) fx -= 1; if (K.has('d')) fx += 1;
       if (K.has('arrowleft')) this.yaw += dt * 1.8; if (K.has('arrowright')) this.yaw -= dt * 1.8;
       fx += this.joy.x; fz += this.joy.y;
+      if (this.flutePlaying) { fx = 0; fz = 0; }
       const L = Math.hypot(fx, fz);
       if (L > 0.05) {
         const base = 2.6 * this.speedMul;
@@ -430,9 +483,84 @@ export class Walker {
     this.camera.rotation.set(this.pitch + this.lookPitch, this.yaw + this.lookYaw, 0, 'YXZ');
 
     this._updateDoors(dt);
+    this._updateRoom();
+    this.fp.update(dt, { moving: Math.min(1, moved / (dt * 1.2 + 1e-6)), yaw: this.yaw + this.lookYaw, reduced: this.reduced });
     this._updateMarkers(t);
     this._updateHud();
   }
+
+  // --- the flute ---
+  _roomAt() {
+    if (this.y < F2 - 0.3 || this.pos.x < -40.35 || this.pos.x > -30.8) return null;
+    if (this.pos.z > -38.4 && this.pos.z < -28.1) return 'A206';
+    if (this.pos.z > -27.9 && this.pos.z < -17.6) return 'A207';
+    return null;
+  }
+  _updateRoom() {
+    const r = this._roomAt();
+    if (r !== this.room) {
+      this.room = r;
+      if (r && !this.flutePlaying) this.toast(`${r}: you can play your flute here`);
+      if (!r && this.flutePlaying) this.stopFlute();
+    }
+    this.$('.hud-flute').hidden = !this.room || this.flutePlaying;
+  }
+  startFlute() {
+    if (!this.room || this.flutePlaying) return;
+    this.synth.ensure();              // audio must start from a tap or key press
+    this.flutePlaying = true; this.playing = false; this.hold = 0; this.hideCard(); this._syncPlay();
+    this.keys.clear(); this.joy = { x: 0, y: 0 };
+    this.hud.classList.add('is-playing'); this.$('.hud-pads').hidden = false;
+    this.$('.hud-pads-room').textContent = this.room === 'A206' ? 'A206 warm-up room' : 'A207 audition room';
+    this.$('.hud-pads-hint').textContent = matchMedia('(pointer: coarse)').matches
+      ? 'Hold a note to play it. Slide across to change notes.'
+      : 'Hold A to K (or 1 to 8) to play. Shift plays an octave up. P or Esc to stop.';
+    this.fp.setPlaying(true); this.fp.setFingering(null);
+  }
+  stopFlute() {
+    if (!this.flutePlaying) return;
+    this._stopScale(); this.held = []; this._padNote = null; this.synth.noteOff(); this._litPad(-1);
+    this.flutePlaying = false; this.hud.classList.remove('is-playing'); this.$('.hud-pads').hidden = true;
+    this.fp.setPlaying(false); this.fp.setFingering(null);
+  }
+  _press(src, i) {
+    if (src !== 'scale') this._stopScale();
+    if (src === 'pad') this._padNote = i;
+    this.held = this.held.filter((h) => h.src !== src); this.held.push({ src, i });
+    this._sound(i);
+  }
+  _release(src) {
+    const before = this.held.length; this.held = this.held.filter((h) => h.src !== src);
+    if (src === 'pad') this._padNote = null;
+    if (before === this.held.length) return;
+    const last = this.held[this.held.length - 1];
+    if (last) this._sound(last.i); else { this.synth.noteOff(); this._litPad(-1); this.fp.setFingering(null); }
+  }
+  _sound(i) {
+    const n = NOTES[i], up = this.octUp || this.shift;
+    this.synth.noteOn(midiHz(n.midi + (up ? 12 : 0)));
+    this.fp.setFingering(n.f); this._litPad(i); this._cur = i;
+  }
+  _repitch() { if (this.flutePlaying && this.held.length) this._sound(this.held[this.held.length - 1].i); }
+  _litPad(i) { this.hud.querySelectorAll('.hud-pad').forEach((p, j) => p.classList.toggle('on', j === i)); }
+  playScale() {
+    this._stopScale(); this.held = [];
+    const seq = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0]; let k = 0;
+    const step = () => {
+      if (!this.flutePlaying) return;
+      if (k >= seq.length) { this._release('scale'); this._scaleTimer = null; return; }
+      const last = k === seq.length - 1;
+      this._press('scale', seq[k++]);
+      this._scaleTimer = setTimeout(() => {
+        // a tiny gap between notes so each one is tongued
+        this.synth.noteOff();
+        this._scaleTimer = setTimeout(step, 40);
+      }, last ? 900 : 300);
+    };
+    step();
+  }
+  _stopScale() { if (this._scaleTimer) { clearTimeout(this._scaleTimer); this._scaleTimer = null; this.held = this.held.filter((h) => h.src !== 'scale'); if (!this.held.length) { this.synth.noteOff(); this._litPad(-1); this.fp.setFingering(null); } } }
+  renderOverlay(renderer) { if (this.active) this.fp.render(renderer); }
 
   _nextCp() { return this.path.cps.find((c) => c.s > this.s + 0.3) || this.path.cps[this.path.cps.length - 1]; }
 
