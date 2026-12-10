@@ -206,8 +206,10 @@ tick(); setInterval(tick, 30e3);
 // ---------------- leave-time planner ----------------
 const destCoords = { jensenLot: PLACES.jensenLot };
 async function geocode(q) {
-  const u = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=${encodeURIComponent(q)}`;
-  const j = await fetch(u, { headers: { Accept: 'application/json' } }).then((r) => r.json());
+  const look = (qq) => fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=${encodeURIComponent(qq)}`, { headers: { Accept: 'application/json' } }).then((r) => r.json());
+  let j = await look(q);
+  // OpenStreetMap lacks some house numbers; the street itself is close enough for a drive time.
+  if (!j[0] && /^\s*\d+\s+/.test(q)) j = await look(q.replace(/^\s*\d+\s+/, ''));
   if (!j[0]) throw new Error('not found');
   return { lat: +j[0].lat, lng: +j[0].lon, label: j[0].display_name.split(',').slice(0, 3).join(',') };
 }
@@ -250,7 +252,7 @@ function renderLeave() {
   el.querySelector('[data-fogbuf]').addEventListener('change', (e) => { store.set('fog', e.target.checked); renderLeave(); renderEvents(); });
   leaveBy(audition).then((r) => {
     el.querySelector('[data-leave-out]').innerHTML = `Leave by <b>${fmtTime(r.at)}</b><span>${r.drive} min drive (${r.mi.toFixed(1)} mi), plus 5 min to park${r.fog ? ', plus 15 for fog' : ''}. Parked by 7:15.</span>`;
-  }).catch(() => { el.querySelector('[data-leave-out]').textContent = 'The drive time could not be loaded. Plan on about 30 minutes from Clovis and check live traffic in Maps.'; });
+  }).catch(() => { el.querySelector('[data-leave-out]').textContent = 'The drive time could not be loaded. Plan on 20 to 30 minutes from Clovis and check live traffic in Maps.'; });
 }
 renderLeave();
 
