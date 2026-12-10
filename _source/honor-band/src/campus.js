@@ -329,7 +329,6 @@ export function buildCampus(scene, renderer) {
   footprints.push({ x1: FL.x1, x2: FL.x2, z1: -160, z2: FL.z2, kind: 'lot', label: 'Fowler lot' });
 
   // ======================= PLAZA, TREES =======================
-  amphitheatre(10, 73);
   palms(PLAZA_PALMS);
   for (const [x1, z1, x2, z2] of [[-6, 28, 4, 36], [20, 24, 32, 32], [18, 44, 30, 52]]) curbRect(x1, z1, x2, z2, 0.45);
   const trees = [];

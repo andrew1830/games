@@ -81,7 +81,7 @@ $('#app').innerHTML = `
         <h2>Where to park</h2>
         <div class="card">
           <h3>Jensen Ave lot, west end</h3>
-          <p>The large lot with solar canopies along E Jensen Ave. There are two ways in: the curved driveway off Fowler about 150 feet north of Jensen, which drops you closest to A-Building, or the east entrance off Jensen. Park at the west end, walk north to the gate by the curved plaza steps, then cross to A-Building's east doors.</p>
+          <p>The large lot with solar canopies along E Jensen Ave. There are two ways in: the curved driveway off Fowler about 150 feet north of Jensen, which drops you closest to A-Building, or the east entrance off Jensen. Park at the west end, walk north to the gate at the south end of the plaza, then cross to A-Building's east doors.</p>
           ${navButtons(PLACES.jensenLot)}
           <p class="alt">Backup: the Fowler Ave lot, the long strip along Fowler. Its driveway is off Fowler about 100 feet north of the curved one. Walk to the gate beside the lot and use A-Building's west doors.</p>
           ${navButtons(PLACES.fowlerLot)}

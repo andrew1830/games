@@ -9,7 +9,7 @@ self.addEventListener('fetch', (e) => {
   const isFont = u.host.includes('fonts.googleapis.com') || u.host.includes('fonts.gstatic.com');
   if (u.origin === location.origin || isFont) {
     if (e.request.mode === 'navigate') {
-      e.respondWith(fetch(e.request).then((r) => { const cl = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, cl)); return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html'))));
+      e.respondWith(fetch(e.request, { cache: 'no-store' }).then((r) => { const cl = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, cl)); return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html'))));
       return;
     }
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => { if (r.ok || r.type === 'opaque') { const cl = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, cl)); } return r; })));

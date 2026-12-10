@@ -102,8 +102,7 @@ function paintAll(ctx, detail) {
   P.rect(-30.6, -56, -16, 24.5, COL.concrete2);
   // south plaza with palms and semicircle seating
   P.poly([[-27, 10], [38, 10], [38, FENCE_Z], [-14, FENCE_Z], [-14, 54.5], [-27, 54.5]], COL.concrete);
-  for (let i = 0; i < 4; i++) P.ring(10, 73, 6 + i * 2.2, 1.3, i % 2 ? COL.concrete2 : '#d9d6cf', Math.PI, Math.PI * 2);
-  P.circle(10, 73, 5.2, COL.concrete2);
+  for (let i = 0; i < 4; i++) P.ring(10, 73, 6 + i * 2.2, 0.35, COL.concrete2, Math.PI, Math.PI * 2); // decorative paving bands
   for (const [x, z] of PLAZA_PALMS) P.circle(x, z, 1.4, COL.shrub);
   P.rect(-6, 28, 4, 36, COL.lawn2).rect(20, 24, 32, 32, COL.lawn2).rect(18, 44, 30, 52, COL.lawn2);
   // quad + diagonals

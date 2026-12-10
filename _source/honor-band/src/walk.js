@@ -20,8 +20,8 @@ export const ROUTES = {
     pts: [
       cp([-45, 0, 111.5], 'Park in the Jensen Ave lot', 'West end, under the solar canopies. Walk north toward the school.'),
       [-45, 0, 102], [-45, 0, 81], [9, 0, 81],
-      cp([10, 0, 75], 'South entrance', 'The gate in the fence at the plaza, beside the curved steps.', { stop: false }),
-      [-3.6, 0, 73.8], [-6, 0, 66], [-6, 0, 50], [-10, 0, 22], [-27, 0, 18.4],
+      cp([10, 0, 75], 'South entrance', 'The gate in the fence at the south end of the plaza.', { stop: false }),
+      [8, 0, 62], [-2, 0, 44], [-9, 0, 38], [-10, 0, 22], [-27, 0, 18.4],
       cp([-30.4, 0, 18], 'A-Building east doors', 'Under the blue canopy, facing the plaza. Inside is a two-storey atrium with open stairs.', { stop: false }),
       [-35, 0, 18.5], [-42, 0, 22.6],
       ...STAIR_UP,
@@ -45,7 +45,7 @@ export const ROUTES = {
       cp([55, 0, 111.5], 'Park in the Jensen Ave lot', 'Middle of the lot works best for the gym.'),
       [55, 0, 102], [55, 0, 81], [11, 0, 81],
       cp([10, 0, 75], 'South entrance', 'Same gate as the audition morning.', { stop: false }),
-      [25.5, 0, 73], [27, 0, 58], [34.5, 0, 50], [34.5, 0, 32],
+      [20, 0, 64], [27, 0, 58], [34.5, 0, 50], [34.5, 0, 32],
       cp([38.2, 0, 30], 'Gym west doors', 'Under the blue canopy.', { stop: false }),
       cp([46, 0, 30], 'JFK Gym', 'Intermediate Honor Band rehearses here.', { final: true }),
     ],
@@ -101,7 +101,7 @@ export class Walker {
     const sh = new THREE.Shape(); sh.moveTo(0, 0.45); sh.lineTo(0.42, -0.15); sh.lineTo(0.22, -0.15); sh.lineTo(0, 0.13); sh.lineTo(-0.22, -0.15); sh.lineTo(-0.42, -0.15); sh.closePath();
     const geo = new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI / 2);
     this.chevGeo = geo;
-    this.chevMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
+    this.chevMat = new THREE.MeshBasicMaterial({ color: 0xf4a42b });
     // beacon
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 48), new THREE.MeshBasicMaterial({ color: 0xf4a42b, transparent: true, opacity: 0.9, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2;
@@ -218,8 +218,8 @@ export class Walker {
     this.restart();
     this.setMode('guided');
     this.$('.hud-hint').textContent = matchMedia('(pointer: coarse)').matches
-      ? 'Drag to look around. Free walk adds a joystick and door buttons. Tap the progress bar to jump.'
-      : 'Drag to look. WASD to walk (Shift runs), E opens doors, B and N step between checkpoints, Space pauses.';
+      ? 'Drag to look around. Free walk adds a joystick. Tap the progress bar to jump.'
+      : 'Drag to look. WASD to walk (Shift runs). B and N step between checkpoints. Space pauses.';
   }
 
   stop() {
@@ -276,17 +276,17 @@ export class Walker {
   _updateDoors(dt) {
     const k = Math.min(1, dt * 5);
     const fx = -Math.sin(this.yaw + this.lookYaw), fz = -Math.cos(this.yaw + this.lookYaw);
-    let best = null, bestD = 1.7;
+    let best = null, bestD = 1.4;
     for (const d of this.campus.doors) {
       const dx = d.centre.x - this.pos.x, dz = d.centre.z - this.pos.z, dist = Math.hypot(dx, dz);
       const same = Math.abs(d.centre.y - this.y) < 1.5;
       if (same && this.mode === 'guided' && dist < 4.2) d.target = 1;
-      if (same && this.mode === 'free' && dist < bestD && ((dx * fx + dz * fz) / (dist || 1) > 0.5 || dist < 0.8)) { best = d; bestD = dist; }
+      if (same && this.mode === 'free' && dist < bestD && ((dx * fx + dz * fz) / (dist || 1) > 0.6 || dist < 0.7)) { best = d; bestD = dist; }
       if (d.t !== d.target) { d.t += (d.target - d.t) * k; if (Math.abs(d.t - d.target) < 0.003) d.t = d.target; d.pivot.rotation.y = d.openAngle * d.t; }
     }
     this.nearDoor = best;
     const btn = this.$('.hud-door');
-    if (best) { btn.hidden = false; btn.querySelector('span').textContent = `${best.target ? 'Close' : 'Open'} ${best.name && best.kind === 'room' ? best.name : 'door'}`; }
+    if (best && this.mode === 'free') { btn.hidden = false; btn.querySelector('span').textContent = `${best.target ? 'Close' : 'Open'} ${best.name && best.kind === 'room' ? best.name : 'door'}`; }
     else btn.hidden = true;
   }
 
@@ -327,11 +327,13 @@ export class Walker {
       const yaw = Math.atan2(p2.x - p.x, p2.z - p.z);
       const up = p2.y - p.y; const pitch = Math.atan2(up, Math.hypot(p2.x - p.x, p2.z - p.z));
       q.setFromEuler(new THREE.Euler(pitch, yaw + Math.PI, 0, 'YXZ'));
-      mm.compose(p.clone().setY(p.y + 0.09), q, new THREE.Vector3(1, 1, 1));
-      inst.setMatrixAt(i, mm); inst.setColorAt(i, new THREE.Color(0xf4a42b)); this.chevS.push(s);
+      // sit clearly above the floor; on stairs, clear the step noses
+      mm.compose(p.clone().setY(p.y + (Math.abs(up) > 0.01 ? 0.3 : 0.12)), q, new THREE.Vector3(1, 1, 1));
+      inst.setMatrixAt(i, mm); this.chevS.push(s);
     }
     inst.frustumCulled = false; this.chev = inst; this.markers.add(inst);
     this._chevBase = Array.from({ length: n }, (_, i) => { const m = new THREE.Matrix4(); inst.getMatrixAt(i, m); return m; });
+    this._chevVis = new Array(n).fill(true);
   }
 
   _layoutProgressCps() {
@@ -441,18 +443,13 @@ export class Walker {
     const sc = 1 + 0.12 * Math.sin(t * 3); this.beaconRing.scale.set(sc, sc, sc);
     const camD = Math.hypot(next.pos.x - this.pos.x, next.pos.z - this.pos.z);
     this.beacon.visible = camD > 3.5;
-    // chevrons: hide passed, pulse the ones ahead
-    const col = new THREE.Color(); const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    // chevrons: steady solid markers; only those already walked past (or far ahead) are hidden
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0); let dirty = false;
     for (let i = 0; i < this.chevS.length; i++) {
-      const ds = this.chevS[i] - this.s;
-      if (ds < 0.6 || ds > 60) this.chev.setMatrixAt(i, zero);
-      else {
-        this.chev.setMatrixAt(i, this._chevBase[i]);
-        const ph = (Math.sin(t * 4 - this.chevS[i] * 0.7) + 1) / 2;
-        col.setRGB(0.96, 0.55 + 0.2 * ph, 0.12 + 0.25 * ph); this.chev.setColorAt(i, col);
-      }
+      const ds = this.chevS[i] - this.s, vis = ds > 0.4 && ds < 70;
+      if (vis !== this._chevVis[i]) { this._chevVis[i] = vis; this.chev.setMatrixAt(i, vis ? this._chevBase[i] : zero); dirty = true; }
     }
-    this.chev.instanceMatrix.needsUpdate = true; if (this.chev.instanceColor) this.chev.instanceColor.needsUpdate = true;
+    if (dirty) this.chev.instanceMatrix.needsUpdate = true;
   }
 
   _updateHud() {
