@@ -107,7 +107,10 @@ function buildHand(side, skin, sleeve) {
   t1.add(new THREE.Mesh(seg(0.0098, 0.036), skin));
   const t2 = new THREE.Group(); t2.position.z = -0.036; t1.add(t2);
   t2.add(new THREE.Mesh(seg(0.0092, 0.03), skin));
-  return { group: g, fingers, thumb: { t1, t2 }, arm, s };
+  // a plain fist for carrying: the fingers as one rounded roll around the flute
+  const rollGeo = new THREE.CapsuleGeometry(0.022, 0.052, 6, 18); rollGeo.rotateZ(Math.PI / 2);
+  const fist = new THREE.Mesh(rollGeo, skin); fist.position.set(0, -0.016, -0.072); fist.visible = false; g.add(fist);
+  return { group: g, fingers, thumb: { t1, t2 }, arm, fist, s };
 }
 
 // two-bone solve for one finger in its curl plane (hand y/z), target in hand coords
@@ -144,7 +147,7 @@ export class FluteView {
       crown: [-0.66, 0.66, -0.2],   // direction from the hand to the crown, in view space (45 degrees up-left)
       elbow: [0.3, -0.9, 0.6],      // rough direction from the wrist back to the elbow (down and back)
       grip: [0.6, -0.62], gripTall: [0.48, -0.6], depth: 0.42,
-      G: [0, -0.022, -0.06],        // where the rod sits inside the fist (hand coords)
+      G: [0, -0.016, -0.072],       // where the rod sits inside the fist (hand coords): centre of the finger roll
       gripAt: 0.36,                 // distance from the crown to the hand along the flute
       fist: [[-1.45, -1.75], [-1.5, -1.8], [-1.5, -1.8], [-1.45, -1.75]],
       thumb: [[0.9, -0.4, 0], [-0.9, 0, 0]],     // wraps across the front of the fist
@@ -223,6 +226,10 @@ export class FluteView {
     lerpPose(this.carryR, this.playR, this.R.group);
     lerpPose(this.carryL, this.playL, this.L.group);
     this.L.group.visible = b > 0.02;
+    // carrying shows a simple fist; the separate fingers appear as the flute comes up to play
+    const detailed = b > 0.35;
+    this.R.fist.visible = !detailed; this.R.thumb.t1.visible = detailed;
+    this.R.fingers.forEach((fg) => { fg.p1.visible = detailed; });
     // walking bob and breathing
     const bobAmt = reduced ? 0 : moving * (1 - b);
     this.rig.position.set(
