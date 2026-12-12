@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { upgradeScene } from './assets.js';
+import { buildStreetscape } from './streetscape.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { buildCampus } from './campus.js';
@@ -47,6 +48,7 @@ export class CampusViewer {
     this.amb = new THREE.AmbientLight(0xffffff, 0.35); scene.add(this.amb);
 
     this.campus = buildCampus(scene, r);
+    buildStreetscape(this.campus);
 
     // route ribbons for overview
     this.routeGroup = new THREE.Group(); scene.add(this.routeGroup);

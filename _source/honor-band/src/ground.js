@@ -140,7 +140,7 @@ function paintAll(ctx, detail) {
 
   // ---- Jensen Ave lot ----
   P.rect(LOT.x1, LOT.aisleN[0], LOT.x2, LOT.aisleS[1], COL.asphalt).noise(LOT.x1, LOT.aisleN[0], LOT.x2, LOT.aisleS[1], COL.asphalt2, detail ? 5000 : 2000, 0.8, 5);
-  P.rect(LOT.x1, LOT.aisleS[1], 176, 150.5, COL.lawn2).noise(LOT.x1, LOT.aisleS[1], 176, 150.5, COL.shrub, 900, 1.6, 12);
+  P.rect(LOT.x1, LOT.aisleS[1], 176, 150.5, COL.lawn2).noise(LOT.x1, LOT.aisleS[1], 175, 146.6, COL.lawn, detail ? 2600 : 1200, 0.7, 12); // real shrubs are 3D now
   P.rect(LOT.x1, 147.5, 176, 150.5, COL.concrete); // sidewalk
   for (const [z1, z2] of [LOT.row1, LOT.row2]) {
     const mid = (z1 + z2) / 2;

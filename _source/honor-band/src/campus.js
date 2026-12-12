@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { mergeGeometries, addCarFleet, makeCar, addPicketFence, tileTexture, ceilingTexture, instanced } from './details.js';
+import { honeycombTexture } from './streetscape.js';
 import { buildGround, LOT, FOWLER_LOT, SOUTH_GATE, FENCE_Z, FOWLER_FENCE_X, FOWLER_GATE, FENCE_RUNS, PLAZA_PALMS } from './ground.js';
 
 // Campus model of the Sanger Educational Complex (JFK Middle School + Sanger West HS).
@@ -348,7 +349,7 @@ export function buildCampus(scene, renderer) {
   addTrees(trees);
 
   // ======================= SANGER WEST HIGH SCHOOL (north, simplified) =======================
-  hsBuilding(-51.7, -323.3, 47, 113, 0.153, 14, 'H-Building');
+  hsBuilding(-51.7, -323.3, 47, 113, 0.153, 14, 'H-Building', 'SANGER WEST');   // honeycomb panel faces Fowler (Street View)
   hsBuilding(17.4, -238.5, 82, 53, 0.2, 9.5, 'Sanger West HS');
   hsBuilding(-55, -228, 37, 58, 0.153, 8, '');
   hsBuilding(86.3, -166.5, 37.4, 25, 0, 7, '');
@@ -620,7 +621,7 @@ export function buildCampus(scene, renderer) {
     for (let x = x1; x <= x2; x += 3) { box(x - 0.04, 0, z1 - 0.06, x + 0.04, 3.6, z1 - 0.03, M.frame, { cast: false }); box(x - 0.04, 0, z2 + 0.03, x + 0.04, 3.6, z2 + 0.06, M.frame, { cast: false }); }
     colliders.push({ x1, x2, z1: z1 - 0.1, z2: z1 + 0.1, y1: 0, y2: 3.5 }, { x1, x2, z1: z2 - 0.1, z2: z2 + 0.1, y1: 0, y2: 3.5 }, { x1: x1 - 0.1, x2: x1 + 0.1, z1, z2, y1: 0, y2: 3.5 }, { x1: x2 - 0.1, x2: x2 + 0.1, z1, z2, y1: 0, y2: 3.5 });
   }
-  function hsBuilding(cx, cz, w, l, th, h, name) {
+  function hsBuilding(cx, cz, w, l, th, h, name, facade = '') {
     const g = new THREE.Group(); g.position.set(cx, 0, cz); g.rotation.y = th; groups.hs.add(g);
     const floors = Math.max(1, Math.round(h / 4.3));
     const add = (geo, mat, y, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(0, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); };
@@ -629,6 +630,11 @@ export function buildCampus(scene, renderer) {
     add(new THREE.BoxGeometry(w + 0.25, 1.0, l + 0.25), capMat(M.blue, M.roof), h - 0.5);
     add(new THREE.BoxGeometry(w + 3, 0.35, Math.min(8, l * 0.2)), M.white, Math.min(h - 1.5, 4.4), l / 2 - 4);
     for (let i = 0; i < Math.max(2, Math.round(w * l / 900)); i++) { const u = new THREE.Mesh(new THREE.BoxGeometry(3, 1.6, 4.5), M.hvac); u.position.set((i % 2 ? 1 : -1) * w * 0.2, h + 0.8, (i / 3 - 0.5) * l * 0.5); g.add(u); }
+    if (facade) {
+      const pw = l * 0.5, ph = pw * 640 / 2048 * 1.0;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, Math.min(h - 1.6, pw * 0.3125)), new THREE.MeshStandardMaterial({ map: honeycombTexture(facade), roughness: 0.6 }));
+      m.position.set(-w / 2 - 0.2, Math.min(h - 1.6, pw * 0.3125) / 2 + 0.4, l * 0.2); m.rotation.y = -Math.PI / 2; g.add(m);
+    }
     const c = Math.abs(Math.cos(th)), s = Math.abs(Math.sin(th)), hx = (w * c + l * s) / 2, hz = (w * s + l * c) / 2;
     colliders.push({ x1: cx - hx, x2: cx + hx, z1: cz - hz, z2: cz + hz, y1: 0, y2: h });
     footprints.push({ x1: cx - hx, x2: cx + hx, z1: cz - hz, z2: cz + hz, kind: 'hs', label: name });

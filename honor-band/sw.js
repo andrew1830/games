@@ -1,6 +1,6 @@
 // Offline cache: network-first for pages, cache-first for built assets and fonts.
-const CACHE = 'hb-mxi28uf1';
-const PRECACHE = ["./","./assets/index-0dStiv14.css","./assets/index-Bx5MZeBu.js","./assets/viewer-B1Rj3DHp.js","./assets3d/SchoolChair_01.glb","./assets3d/clad_d.jpg","./assets3d/clad_n.jpg","./assets3d/ground_detail.jpg","./assets3d/ground_normal.jpg","./assets3d/outdoor_table_chair_set_01.glb","./assets3d/plaster_d.jpg","./assets3d/plaster_n.jpg","./assets3d/sky.jpg","./assets3d/stucco_d.jpg","./assets3d/stucco_n.jpg","./assets3d/vct_d.jpg","./assets3d/vct_n.jpg","./assets3d/wall_detail.jpg","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"];
+const CACHE = 'hb-mxjovaff';
+const PRECACHE = ["./","./assets/index-0dStiv14.css","./assets/index-cK-TZtyF.js","./assets/viewer-uKKynt9N.js","./assets3d/SchoolChair_01.glb","./assets3d/clad_d.jpg","./assets3d/clad_n.jpg","./assets3d/ground_detail.jpg","./assets3d/ground_normal.jpg","./assets3d/outdoor_table_chair_set_01.glb","./assets3d/plaster_d.jpg","./assets3d/plaster_n.jpg","./assets3d/sky.jpg","./assets3d/stucco_d.jpg","./assets3d/stucco_n.jpg","./assets3d/vct_d.jpg","./assets3d/vct_n.jpg","./assets3d/wall_detail.jpg","./icon-192.png","./icon-512.png","./index.html","./manifest.webmanifest"];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('hb-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
